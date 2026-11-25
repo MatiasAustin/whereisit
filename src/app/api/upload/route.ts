@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
-import { getSupabaseServerClient } from '@/lib/supabaseServer';
+import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,25 +21,25 @@ export async function POST(request: Request) {
     }
 
     // Validate type
-    const validMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    const validMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
     if (!validMimes.includes(file.type)) {
-      return NextResponse.json({ success: false, error: 'Format file harus JPG, PNG, atau WebP' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Format file harus JPG, PNG, WebP, GIF, atau SVG' }, { status: 400 });
     }
 
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    const ext = file.name.split('.').pop() || 'jpg';
-    const filename = `strava-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
+    const ext = file.name.split('.').pop() || 'webp';
+    const filename = `studio-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
 
     // 1. TIER 1: Try Supabase Storage (if configured)
     try {
-      const supabase = getSupabaseServerClient();
+      const supabase = await getResolvedSupabaseServerClient();
       if (supabase) {
         let { data: uploadData, error: uploadErr } = await supabase.storage
           .from('strava-uploads')
           .upload(filename, buffer, {
-            contentType: file.type || 'image/jpeg',
+            contentType: file.type || 'image/webp',
             upsert: true,
           });
 
@@ -55,13 +55,13 @@ export async function POST(request: Request) {
             await supabase.storage.createBucket('strava-uploads', {
               public: true,
               fileSizeLimit: 10485760,
-              allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+              allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'],
             });
 
             const retry = await supabase.storage
               .from('strava-uploads')
               .upload(filename, buffer, {
-                contentType: file.type || 'image/jpeg',
+                contentType: file.type || 'image/webp',
                 upsert: true,
               });
 

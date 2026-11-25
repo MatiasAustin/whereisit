@@ -15,6 +15,9 @@ import { generateOrderId } from '@/lib/mayar';
 import { cookies } from 'next/headers';
 import { StravaOrderStatus, StravaPreOrder } from '@/types';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 function normalizePhone(phone: string): string {
   const digits = phone.replace(/\D/g, '');
   if (digits.startsWith('62')) return '0' + digits.slice(2);
@@ -345,7 +348,7 @@ export async function POST(request: Request) {
       updatedAt: new Date().toISOString(),
     };
 
-    const created = await createStravaOrder(newOrder);
+    const created = await createStravaOrder(newOrder, true);
     return NextResponse.json({ success: true, data: created, message: 'Pesanan pre-order berhasil dibuat dan masuk antrian produksi!' }, { status: 201 });
   } catch (error: any) {
     console.error('Error creating manual strava order:', error);

@@ -33,10 +33,62 @@ interface SupabaseConfigState {
   hasStoredConfig: boolean;
   hasAnonKey: boolean;
   hasServiceRoleKey: boolean;
+  usingServiceRole?: boolean;
   isConfigured: boolean;
   source: 'dashboard' | 'env' | 'none';
   updatedAt?: string | null;
 }
+
+const RLS_FIX_SQL = `-- FIX IZIN SIMPAN ADMIN DASHBOARD (RLS POLICIES - AMAN TANPA RESET DATA)
+ALTER TABLE public.store_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.collections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.journal_articles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.discounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.product_reviews ENABLE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE
+  tbl text;
+BEGIN
+  FOR tbl IN
+    SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+    AND tablename IN (
+      'products', 'collections', 'store_settings', 'customers', 'orders',
+      'draft_orders', 'abandoned_checkouts', 'custom_design_inquiries',
+      'custom_character_inquiries', 'product_reviews', 'journal_articles',
+      'discounts', 'subscribers', 'strava_orders', 'notify_list'
+    )
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS "service_role_full_access" ON public.%I;', tbl);
+    EXECUTE format('CREATE POLICY "service_role_full_access" ON public.%I FOR ALL TO service_role USING (true) WITH CHECK (true);', tbl);
+  END LOOP;
+END $$;
+
+DROP POLICY IF EXISTS "public_read_settings" ON public.store_settings;
+DROP POLICY IF EXISTS "public_all_settings" ON public.store_settings;
+CREATE POLICY "public_all_settings" ON public.store_settings FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_read_products" ON public.products;
+DROP POLICY IF EXISTS "public_all_products" ON public.products;
+CREATE POLICY "public_all_products" ON public.products FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_read_collections" ON public.collections;
+DROP POLICY IF EXISTS "public_all_collections" ON public.collections;
+CREATE POLICY "public_all_collections" ON public.collections FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_read_journal" ON public.journal_articles;
+DROP POLICY IF EXISTS "public_all_journal" ON public.journal_articles;
+CREATE POLICY "public_all_journal" ON public.journal_articles FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_all_discounts" ON public.discounts;
+CREATE POLICY "public_all_discounts" ON public.discounts FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_read_reviews" ON public.product_reviews;
+DROP POLICY IF EXISTS "public_all_reviews" ON public.product_reviews;
+CREATE POLICY "public_all_reviews" ON public.product_reviews FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+SELECT 'RLS Write Policies Updated Successfully!' AS status;`;
 
 export default function SupabaseDatabaseSettingsPage() {
   const { showSuccess, showError } = useToast();
@@ -59,6 +111,7 @@ export default function SupabaseDatabaseSettingsPage() {
   // SQL schema state
   const [sqlContent, setSqlContent] = useState('');
   const [copiedSql, setCopiedSql] = useState(false);
+  const [copiedRlsFix, setCopiedRlsFix] = useState(false);
   const [showSqlPreview, setShowSqlPreview] = useState(false);
 
   // Fetch initial config and health
@@ -220,6 +273,13 @@ export default function SupabaseDatabaseSettingsPage() {
     setCopiedSql(true);
     showSuccess('SQL schema berhasil disalin ke clipboard!');
     setTimeout(() => setCopiedSql(false), 2500);
+  };
+
+  const handleCopyRlsFix = () => {
+    navigator.clipboard.writeText(RLS_FIX_SQL);
+    setCopiedRlsFix(true);
+    showSuccess('SQL Fix Izin Simpan (RLS) berhasil disalin! Jalankan di Supabase SQL Editor.');
+    setTimeout(() => setCopiedRlsFix(false), 3000);
   };
 
   return (
@@ -525,6 +585,24 @@ export default function SupabaseDatabaseSettingsPage() {
             </div>
 
             <div className="space-y-2">
+              <button
+                type="button"
+                onClick={handleCopyRlsFix}
+                className="w-full py-2.5 rounded-xl bg-emerald-500 text-white text-xs font-bold hover:bg-emerald-600 transition-colors flex items-center justify-center gap-2 shadow-xs"
+              >
+                {copiedRlsFix ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>SQL Fix RLS Tersalin!</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Salin SQL Fix Izin Simpan (RLS Tanpa Reset Data)</span>
+                  </>
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={handleCopySql}

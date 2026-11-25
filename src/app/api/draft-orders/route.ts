@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getDraftOrders, createDraftOrder } from '@/lib/storage';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET() {
   try {
     const drafts = await getDraftOrders();
@@ -28,7 +31,7 @@ export async function POST(request: Request) {
       notes: body.notes,
     });
     return NextResponse.json({ success: true, data: newDraft }, { status: 201 });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to create draft order' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to create draft order' }, { status: 500 });
   }
 }

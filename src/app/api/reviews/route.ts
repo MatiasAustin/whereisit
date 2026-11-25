@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getReviews, updateReviewStatus } from '@/lib/storage';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET() {
   try {
     const reviews = await getReviews();
     return NextResponse.json({ success: true, data: reviews });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch reviews' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch reviews' }, { status: 500 });
   }
 }
 
@@ -22,7 +25,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Review not found' }, { status: 404 });
     }
     return NextResponse.json({ success: true, message: 'Review status updated' });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to update review' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update review' }, { status: 500 });
   }
 }

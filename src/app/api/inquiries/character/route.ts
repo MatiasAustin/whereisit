@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getCharacterInquiries, createCharacterInquiry, updateCharacterInquiryStatus } from '@/lib/storage';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET() {
   try {
     const inquiries = await getCharacterInquiries();
@@ -48,7 +51,7 @@ export async function PATCH(request: Request) {
     }
 
     return NextResponse.json({ success: true, message: 'Status updated' });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to update status' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update status' }, { status: 500 });
   }
 }

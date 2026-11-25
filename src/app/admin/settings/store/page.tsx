@@ -1,44 +1,104 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { StoreSettings } from '@/types';
-import { Settings, Save, Check, Sparkles } from 'lucide-react';
+import { Save, Check, Sparkles, AlertCircle, Database, RefreshCw } from 'lucide-react';
 import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
 import Logo from '@/components/brand/Logo';
 import { useToast } from '@/lib/toastContext';
 
 export default function StoreSettingsPage() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [supabaseConnected, setSupabaseConnected] = useState<boolean | null>(null);
   const { showSuccess, showError } = useToast();
 
   useEffect(() => {
-    fetch('/api/settings')
+    fetch(`/api/settings?_t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Pragma: 'no-cache', 'Cache-Control': 'no-cache' },
+    })
       .then((r) => r.json())
       .then((d) => {
-        if (d.success) setSettings(d.data);
+        if (d.success && d.data) {
+          setSettings(d.data);
+          setSupabaseConnected(Boolean(d.supabaseConnected));
+          try {
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('whereisit_store_settings_override', JSON.stringify(d.data));
+            }
+          } catch {}
+        }
+      })
+      .catch(() => {
+        showError('Gagal memuat profil studio.');
       });
-  }, []);
+  }, [showError]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!settings) return;
+    if (!settings || saving) return;
+
+    setSaving(true);
+    setSaved(false);
+    setSaveError(null);
 
     try {
+      // Send only store profile & logo fields so we never re-upload multi-MB homepageContent payloads
+      const payload: Partial<StoreSettings> = {
+        storeName: settings.storeName,
+        tagline: settings.tagline,
+        contactEmail: settings.contactEmail,
+        contactPhone: settings.contactPhone,
+        studioAddress: settings.studioAddress,
+        logoUrl: settings.logoUrl,
+        footerLogoUrl: settings.footerLogoUrl,
+      };
+
       const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(payload),
       });
-      if (res.ok) {
-        setSaved(true);
-        showSuccess('Profil studio dan logo berhasil disimpan ke database!');
-        setTimeout(() => setSaved(false), 2500);
-      } else {
-        showError('Gagal menyimpan pengaturan ke database.');
+      if (res.status === 413) {
+        const msg = 'Ukuran file logo terlalu besar untuk batas server (413). Silakan unggah ulang logo agar dikompresi otomatis ke Supabase Storage.';
+        setSaveError(msg);
+        showError(msg);
+        return;
       }
-    } catch (e) {
-      showError('Terjadi kesalahan jaringan saat menyimpan.');
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok && data.success) {
+        const updated = data.data || settings;
+        setSettings(updated);
+        setSupabaseConnected(Boolean(data.supabaseSaved));
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('whereisit_store_settings_override', JSON.stringify(updated));
+          }
+        } catch {}
+
+        setSaved(true);
+        if (data.supabaseSaved) {
+          showSuccess('Profil studio dan perubahan berhasil disimpan ke Supabase!');
+        } else {
+          showSuccess('Perubahan disimpan lokal. Hubungkan Supabase di Settings > Database untuk menyimpan ke cloud.');
+        }
+        setTimeout(() => setSaved(false), 3500);
+      } else {
+        const errMsg = data.error || 'Gagal menyimpan pengaturan ke Supabase.';
+        setSaveError(errMsg);
+        showError(errMsg);
+      }
+    } catch (err: any) {
+      const errMsg = err?.message || 'Terjadi kesalahan jaringan saat menyimpan.';
+      setSaveError(errMsg);
+      showError(errMsg);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -56,11 +116,46 @@ export default function StoreSettingsPage() {
         </p>
       </div>
 
+      {supabaseConnected === false && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Supabase Belum Terhubung</p>
+              <p className="text-[11px] opacity-90 mt-0.5">
+                Perubahan saat ini hanya tersimpan di penyimpanan lokal server. Isi Project URL &amp; Service Role Key agar data tersimpan permanen ke Supabase.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/admin/settings/database"
+            className="px-3.5 py-2 rounded-xl bg-amber-900 text-white text-xs font-bold hover:bg-amber-800 transition-colors shrink-0 inline-flex items-center gap-1.5"
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Hubungkan Supabase</span>
+          </Link>
+        </div>
+      )}
+
       <form onSubmit={handleSave} className="bg-white rounded-3xl border border-[#ECE6DC] p-6 sm:p-8 shadow-sm space-y-6">
         {saved && (
           <div className="p-3 bg-emerald-50 text-emerald-800 text-xs font-bold rounded-xl border border-emerald-200 text-center flex items-center justify-center gap-2">
             <Check className="w-4 h-4 text-emerald-600" />
-            <span>Store profile & custom logo updated successfully!</span>
+            <span>
+              {supabaseConnected
+                ? 'Store profile & custom logo berhasil disimpan ke Supabase!'
+                : 'Store profile berhasil disimpan (lokal)!'}
+            </span>
+          </div>
+        )}
+
+        {saveError && (
+          <div className="p-3.5 bg-red-50 text-red-800 text-xs rounded-xl border border-red-200 flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-bold">Gagal Menyimpan Perubahan</p>
+              <p className="text-[11px] leading-relaxed">{saveError}</p>
+            </div>
           </div>
         )}
 
@@ -213,10 +308,15 @@ export default function StoreSettingsPage() {
         <div className="pt-3 border-t border-[#ECE6DC] flex justify-end">
           <button
             type="submit"
-            className="px-6 py-2.5 rounded-full bg-[#14191F] text-white text-xs font-bold hover:bg-[#5C7489] transition-colors flex items-center gap-1.5 shadow-md"
+            disabled={saving}
+            className="px-6 py-2.5 rounded-full bg-[#14191F] text-white text-xs font-bold hover:bg-[#5C7489] transition-colors flex items-center gap-1.5 shadow-md disabled:opacity-50"
           >
-            <Save className="w-4 h-4" />
-            <span>Save Store Profile</span>
+            {saving ? (
+              <RefreshCw className="w-4 h-4 animate-spin" />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            <span>{saving ? 'Menyimpan...' : 'Save Store Profile'}</span>
           </button>
         </div>
       </form>

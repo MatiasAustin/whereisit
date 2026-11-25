@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 import { getInspoList, createInspoItem, updateInspoItem, deleteInspoItem } from '@/lib/storage';
 import { cookies } from 'next/headers';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 async function checkAdminAuth() {
   const cookieStore = await cookies();
   const session = cookieStore.get('whereisit_admin_session');
@@ -106,7 +109,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
     console.error('Error updating inspo item:', error);
-    return NextResponse.json({ success: false, error: 'Gagal memperbarui inspirasi' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error?.message || 'Gagal memperbarui inspirasi' }, { status: 500 });
   }
 }
 
@@ -132,6 +135,6 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ success: true, message: 'Inspirasi berhasil dihapus' });
   } catch (error: any) {
     console.error('Error deleting inspo item:', error);
-    return NextResponse.json({ success: false, error: 'Gagal menghapus inspirasi' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error?.message || 'Gagal menghapus inspirasi' }, { status: 500 });
   }
 }

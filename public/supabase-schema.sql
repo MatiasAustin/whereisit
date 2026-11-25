@@ -340,10 +340,15 @@ DROP POLICY IF EXISTS "public_all_settings" ON public.store_settings;
 CREATE POLICY "public_all_settings" ON public.store_settings FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "public_read_reviews" ON public.product_reviews;
-CREATE POLICY "public_read_reviews" ON public.product_reviews FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "public_all_reviews" ON public.product_reviews;
+CREATE POLICY "public_all_reviews" ON public.product_reviews FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "public_read_journal" ON public.journal_articles;
-CREATE POLICY "public_read_journal" ON public.journal_articles FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "public_all_journal" ON public.journal_articles;
+CREATE POLICY "public_all_journal" ON public.journal_articles FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_all_discounts" ON public.discounts;
+CREATE POLICY "public_all_discounts" ON public.discounts FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 -- 3. Secure Strava Pre-Orders Privacy
 -- CRITICAL SECURITY: Direct anonymous SELECT on strava_orders is REVOKED to protect customer privacy (phone, address, Strava URLs).
@@ -373,12 +378,12 @@ VALUES (
   'strava-uploads',
   true,
   10485760, -- 10MB limit per screenshot
-  ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+  ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml']
 )
 ON CONFLICT (id) DO UPDATE SET
   public = true,
   file_size_limit = 10485760,
-  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
 
 -- Allow public read access so uploaded screenshots can be viewed in order tracking & admin
 DROP POLICY IF EXISTS "Public can view strava-uploads" ON storage.objects;
@@ -443,11 +448,7 @@ INSERT INTO public.products (
   'ACTIVE',
   5.0,
   '["strava", "keychain", "running", "memorabilia", "3d print", "e-money", "marathon"]'::jsonb
-) ON CONFLICT (id) DO UPDATE SET
-  name = EXCLUDED.name,
-  price = EXCLUDED.price,
-  color_options = EXCLUDED.color_options,
-  images = EXCLUDED.images;
+) ON CONFLICT (id) DO NOTHING;
 
 -- 2. Insert Default Store Settings
 INSERT INTO public.store_settings (id, data, updated_at) VALUES (
@@ -489,9 +490,7 @@ INSERT INTO public.store_settings (id, data, updated_at) VALUES (
     }
   }'::jsonb,
   NOW()
-) ON CONFLICT (id) DO UPDATE SET
-  data = EXCLUDED.data,
-  updated_at = NOW();
+) ON CONFLICT (id) DO NOTHING;
 
 -- 3. Insert Strava Media Configuration into store_settings
 INSERT INTO public.store_settings (id, data, updated_at) VALUES (
@@ -536,9 +535,7 @@ INSERT INTO public.store_settings (id, data, updated_at) VALUES (
     ]
   }'::jsonb,
   NOW()
-) ON CONFLICT (id) DO UPDATE SET
-  data = EXCLUDED.data,
-  updated_at = NOW();
+) ON CONFLICT (id) DO NOTHING;
 
 -- 4. Clean up template collections & insert official collections
 DELETE FROM public.collections WHERE id NOT IN ('col-strava', 'col-coming-soon');

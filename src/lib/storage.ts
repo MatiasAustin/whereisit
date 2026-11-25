@@ -39,7 +39,7 @@ import {
   DEFAULT_STAGE_LABELS,
   DEFAULT_SHIPPING_CARRIERS
 } from './studioDefaults';
-import { getSupabaseServerClient } from './supabaseServer';
+import { getResolvedSupabaseServerClient, formatSupabaseWriteError } from './supabaseServer';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const PRODUCTS_FILE = path.join(DATA_DIR, 'products.json');
@@ -186,6 +186,96 @@ function writeJsonFile<T>(filePath: string, data: T): void {
       // EROFS on /var/task is expected and normal in serverless - silently ignore!
     }
   }
+}
+
+// ---------------- BASE64 TO SUPABASE STORAGE AUTO-OFFLOADER ---------------- //
+
+async function offloadSingleBase64Image(supabase: any, dataUri: string): Promise<string> {
+  try {
+    const match = dataUri.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/);
+    if (!match) return dataUri;
+
+    const mime = match[1];
+    const base64Body = match[2];
+    const buffer = Buffer.from(base64Body, 'base64');
+
+    const extMap: Record<string, string> = {
+      'image/webp': 'webp',
+      'image/png': 'png',
+      'image/jpeg': 'jpg',
+      'image/gif': 'gif',
+      'image/svg+xml': 'svg',
+    };
+    const ext = extMap[mime] || 'webp';
+    const filename = `cms-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+    let { data: uploadData, error: uploadErr } = await supabase.storage
+      .from('strava-uploads')
+      .upload(filename, buffer, {
+        contentType: mime,
+        upsert: true,
+      });
+
+    if (
+      uploadErr &&
+      (uploadErr.message?.toLowerCase().includes('not found') ||
+        uploadErr.message?.toLowerCase().includes('bucket') ||
+        uploadErr.statusCode === '404' ||
+        uploadErr.status === 404)
+    ) {
+      await supabase.storage.createBucket('strava-uploads', {
+        public: true,
+        fileSizeLimit: 10485760,
+        allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'],
+      });
+      const retry = await supabase.storage
+        .from('strava-uploads')
+        .upload(filename, buffer, {
+          contentType: mime,
+          upsert: true,
+        });
+      uploadData = retry.data;
+      uploadErr = retry.error;
+    }
+
+    if (!uploadErr && uploadData?.path) {
+      const { data: pub } = supabase.storage.from('strava-uploads').getPublicUrl(uploadData.path);
+      if (pub?.publicUrl) {
+        return pub.publicUrl;
+      }
+    }
+  } catch (err) {
+    console.warn('Notice offloading base64 image to Supabase Storage:', err);
+  }
+  return dataUri;
+}
+
+async function offloadBase64StringsInObject<T>(supabase: any, value: T): Promise<T> {
+  if (!supabase || value === null || value === undefined) return value;
+
+  if (typeof value === 'string') {
+    if (value.startsWith('data:image/') && value.includes(';base64,')) {
+      return (await offloadSingleBase64Image(supabase, value)) as unknown as T;
+    }
+    return value;
+  }
+
+  if (Array.isArray(value)) {
+    const mapped = await Promise.all(value.map((item) => offloadBase64StringsInObject(supabase, item)));
+    return mapped as unknown as T;
+  }
+
+  if (typeof value === 'object') {
+    const entries = await Promise.all(
+      Object.entries(value as Record<string, any>).map(async ([k, v]) => [
+        k,
+        await offloadBase64StringsInObject(supabase, v),
+      ])
+    );
+    return Object.fromEntries(entries) as T;
+  }
+
+  return value;
 }
 
 // ---------------- MAPPER FUNCTIONS ---------------- //
@@ -365,12 +455,13 @@ const LEGACY_PLACEHOLDER_IDS = ['prod-001', 'prod-002', 'prod-003', 'prod-004', 
 
 export async function purgeLegacyProducts(): Promise<{ purgedCount: number }> {
   let purgedCount = 0;
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data } = await supabase.from('products').select('id').in('id', LEGACY_PLACEHOLDER_IDS);
       if (data && data.length > 0) {
-        await supabase.from('products').delete().in('id', LEGACY_PLACEHOLDER_IDS);
+        const { error } = await supabase.from('products').delete().in('id', LEGACY_PLACEHOLDER_IDS);
+        if (error) throw new Error(formatSupabaseWriteError('products', error));
         purgedCount += data.length;
       }
     } catch (err) {
@@ -389,7 +480,7 @@ export async function purgeLegacyProducts(): Promise<{ purgedCount: number }> {
 }
 
 export async function getProducts(): Promise<Product[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -442,7 +533,7 @@ export async function createProduct(productData: Omit<Product, 'id' | 'createdAt
     slug = `${slug}-${Math.floor(Math.random() * 1000)}`;
   }
 
-  const newProduct: Product = {
+  let newProduct: Product = {
     ...productData,
     id,
     slug,
@@ -450,12 +541,12 @@ export async function createProduct(productData: Omit<Product, 'id' | 'createdAt
     updatedAt: now,
   };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('products').insert([mapProductToDB(newProduct)]);
-    } catch (err) {
-      console.error('Failed to insert product into Supabase:', err);
+    newProduct = await offloadBase64StringsInObject(supabase, newProduct);
+    const { error } = await supabase.from('products').insert([mapProductToDB(newProduct)]);
+    if (error) {
+      throw new Error(formatSupabaseWriteError('products', error));
     }
   }
 
@@ -469,21 +560,26 @@ export async function createProduct(productData: Omit<Product, 'id' | 'createdAt
 
 export async function updateProduct(id: string, updates: Partial<Product>): Promise<Product | null> {
   const products = await getProducts();
-  const index = products.findIndex((p) => p.id === id);
-  if (index === -1) return null;
+  let existing = products.find((p) => p.id === id || p.slug === id);
+  if (!existing) {
+    const localFallback = readJsonFile<Product[]>(PRODUCTS_FILE, INITIAL_PRODUCTS);
+    existing = localFallback.find((p) => p.id === id || p.slug === id) || INITIAL_PRODUCTS.find((p) => p.id === id || p.slug === id);
+  }
+  if (!existing) return null;
 
-  const updated: Product = {
-    ...products[index],
+  let updated: Product = {
+    ...existing,
     ...updates,
+    id: existing.id,
     updatedAt: new Date().toISOString(),
   };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('products').update(mapProductToDB(updated)).eq('id', id);
-    } catch (err) {
-      console.error('Failed to update product in Supabase:', err);
+    updated = await offloadBase64StringsInObject(supabase, updated);
+    const { error } = await supabase.from('products').upsert(mapProductToDB(updated), { onConflict: 'id' });
+    if (error) {
+      throw new Error(formatSupabaseWriteError('products', error));
     }
   }
 
@@ -492,22 +588,23 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
   const localIdx = localList.findIndex((p) => p.id === id);
   if (localIdx !== -1) {
     localList[localIdx] = updated;
-    saveProducts(localList);
+  } else {
+    localList.unshift(updated);
   }
+  saveProducts(localList);
 
   return updated;
 }
 
 export async function deleteProduct(id: string): Promise<boolean> {
   let deletedFromSupabase = false;
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      const { error } = await supabase.from('products').delete().eq('id', id);
-      if (!error) deletedFromSupabase = true;
-    } catch (err) {
-      console.error('Failed to delete product in Supabase:', err);
+    const { error } = await supabase.from('products').delete().eq('id', id);
+    if (error) {
+      throw new Error(formatSupabaseWriteError('products', error));
     }
+    deletedFromSupabase = true;
   }
 
   const localList = readJsonFile<Product[]>(PRODUCTS_FILE, []);
@@ -522,7 +619,7 @@ export async function deleteProduct(id: string): Promise<boolean> {
 // ---------------- DESIGN INQUIRIES ---------------- //
 
 export async function getDesignInquiries(): Promise<CustomDesignInquiry[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -563,10 +660,10 @@ export async function createDesignInquiry(data: Omit<CustomDesignInquiry, 'id' |
     createdAt: now,
   };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
-      await supabase.from('custom_design_inquiries').insert([{
+      const { error } = await supabase.from('custom_design_inquiries').insert([{
         id,
         client_name: newInquiry.clientName,
         email: newInquiry.email,
@@ -579,6 +676,7 @@ export async function createDesignInquiry(data: Omit<CustomDesignInquiry, 'id' |
         status: newInquiry.status,
         created_at: now,
       }]);
+      if (error) console.error('Supabase insert design inquiry error:', error);
     } catch (err) {
       console.error('Failed to insert design inquiry in Supabase:', err);
     }
@@ -591,27 +689,28 @@ export async function createDesignInquiry(data: Omit<CustomDesignInquiry, 'id' |
 }
 
 export async function updateDesignInquiryStatus(id: string, status: CustomDesignInquiry['status']): Promise<boolean> {
-  const supabase = getSupabaseServerClient();
+  let updatedInSupabase = false;
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('custom_design_inquiries').update({ status }).eq('id', id);
-    } catch (err) {
-      console.error('Failed to update design inquiry status in Supabase:', err);
-    }
+    const { error } = await supabase.from('custom_design_inquiries').update({ status }).eq('id', id);
+    if (error) throw new Error(formatSupabaseWriteError('custom_design_inquiries', error));
+    updatedInSupabase = true;
   }
 
   const list = readJsonFile<CustomDesignInquiry[]>(DESIGN_INQUIRIES_FILE, []);
   const item = list.find((i) => i.id === id);
-  if (!item) return false;
-  item.status = status;
-  writeJsonFile(DESIGN_INQUIRIES_FILE, list);
-  return true;
+  if (item) {
+    item.status = status;
+    writeJsonFile(DESIGN_INQUIRIES_FILE, list);
+    return true;
+  }
+  return updatedInSupabase;
 }
 
 // ---------------- CHARACTER INQUIRIES ---------------- //
 
 export async function getCharacterInquiries(): Promise<CustomCharacterInquiry[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -652,10 +751,10 @@ export async function createCharacterInquiry(data: Omit<CustomCharacterInquiry, 
     createdAt: now,
   };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
-      await supabase.from('custom_character_inquiries').insert([{
+      const { error } = await supabase.from('custom_character_inquiries').insert([{
         id,
         client_name: newInquiry.clientName,
         email: newInquiry.email,
@@ -668,6 +767,7 @@ export async function createCharacterInquiry(data: Omit<CustomCharacterInquiry, 
         status: newInquiry.status,
         created_at: now,
       }]);
+      if (error) console.error('Supabase insert character inquiry error:', error);
     } catch (err) {
       console.error('Failed to insert character inquiry in Supabase:', err);
     }
@@ -680,27 +780,28 @@ export async function createCharacterInquiry(data: Omit<CustomCharacterInquiry, 
 }
 
 export async function updateCharacterInquiryStatus(id: string, status: CustomCharacterInquiry['status']): Promise<boolean> {
-  const supabase = getSupabaseServerClient();
+  let updatedInSupabase = false;
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('custom_character_inquiries').update({ status }).eq('id', id);
-    } catch (err) {
-      console.error('Failed to update character inquiry in Supabase:', err);
-    }
+    const { error } = await supabase.from('custom_character_inquiries').update({ status }).eq('id', id);
+    if (error) throw new Error(formatSupabaseWriteError('custom_character_inquiries', error));
+    updatedInSupabase = true;
   }
 
   const list = readJsonFile<CustomCharacterInquiry[]>(CHARACTER_INQUIRIES_FILE, []);
   const item = list.find((i) => i.id === id);
-  if (!item) return false;
-  item.status = status;
-  writeJsonFile(CHARACTER_INQUIRIES_FILE, list);
-  return true;
+  if (item) {
+    item.status = status;
+    writeJsonFile(CHARACTER_INQUIRIES_FILE, list);
+    return true;
+  }
+  return updatedInSupabase;
 }
 
 // ---------------- ORDERS ---------------- //
 
 export async function getOrders(): Promise<Order[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -748,10 +849,10 @@ export async function createOrder(orderData: Omit<Order, 'id' | 'orderNumber' | 
     createdAt: now,
   };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
-      await supabase.from('orders').insert([{
+      const { error } = await supabase.from('orders').insert([{
         id,
         order_number: orderNumber,
         customer: newOrder.customer,
@@ -765,6 +866,7 @@ export async function createOrder(orderData: Omit<Order, 'id' | 'orderNumber' | 
         order_status: newOrder.orderStatus,
         created_at: now,
       }]);
+      if (error) console.error('Supabase insert order error:', error);
     } catch (err) {
       console.error('Failed to insert order in Supabase:', err);
     }
@@ -787,30 +889,31 @@ export async function createOrder(orderData: Omit<Order, 'id' | 'orderNumber' | 
 }
 
 export async function updateOrderStatus(id: string, status: Order['orderStatus'], paymentStatus?: Order['paymentStatus']): Promise<boolean> {
-  const supabase = getSupabaseServerClient();
+  let updatedInSupabase = false;
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      const updates: any = { order_status: status };
-      if (paymentStatus) updates.payment_status = paymentStatus;
-      await supabase.from('orders').update(updates).eq('id', id);
-    } catch (err) {
-      console.error('Failed to update order status in Supabase:', err);
-    }
+    const updates: any = { order_status: status };
+    if (paymentStatus) updates.payment_status = paymentStatus;
+    const { error } = await supabase.from('orders').update(updates).or(`id.eq.${id},order_number.eq.${id}`);
+    if (error) throw new Error(formatSupabaseWriteError('orders', error));
+    updatedInSupabase = true;
   }
 
   const orders = readJsonFile<Order[]>(ORDERS_FILE, []);
   const order = orders.find((o) => o.id === id || o.orderNumber === id);
-  if (!order) return false;
-  order.orderStatus = status;
-  if (paymentStatus) order.paymentStatus = paymentStatus;
-  writeJsonFile(ORDERS_FILE, orders);
-  return true;
+  if (order) {
+    order.orderStatus = status;
+    if (paymentStatus) order.paymentStatus = paymentStatus;
+    writeJsonFile(ORDERS_FILE, orders);
+    return true;
+  }
+  return updatedInSupabase;
 }
 
 // ---------------- CUSTOMERS ---------------- //
 
 export async function getCustomers(): Promise<Customer[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -850,25 +953,22 @@ export async function createCustomer(customerData: Omit<Customer, 'id' | 'create
   const now = new Date().toISOString();
   const newCustomer: Customer = { ...customerData, id, createdAt: now };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('customers').insert([{
-        id,
-        first_name: newCustomer.firstName,
-        last_name: newCustomer.lastName,
-        email: newCustomer.email,
-        phone: newCustomer.phone || null,
-        customer_type: newCustomer.customerType,
-        city: newCustomer.city || null,
-        orders_count: newCustomer.ordersCount,
-        total_spent: newCustomer.totalSpent,
-        notes: newCustomer.notes || null,
-        created_at: now,
-      }]);
-    } catch (err) {
-      console.error('Failed to create customer in Supabase:', err);
-    }
+    const { error } = await supabase.from('customers').insert([{
+      id,
+      first_name: newCustomer.firstName,
+      last_name: newCustomer.lastName,
+      email: newCustomer.email,
+      phone: newCustomer.phone || null,
+      customer_type: newCustomer.customerType,
+      city: newCustomer.city || null,
+      orders_count: newCustomer.ordersCount,
+      total_spent: newCustomer.totalSpent,
+      notes: newCustomer.notes || null,
+      created_at: now,
+    }]);
+    if (error) throw new Error(formatSupabaseWriteError('customers', error));
   }
 
   const customers = readJsonFile<Customer[]>(CUSTOMERS_FILE, INITIAL_CUSTOMERS);
@@ -880,7 +980,7 @@ export async function createCustomer(customerData: Omit<Customer, 'id' | 'create
 // ---------------- DISCOUNTS ---------------- //
 
 export async function getDiscounts(): Promise<Discount[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -926,25 +1026,22 @@ export async function createDiscount(data: Omit<Discount, 'id' | 'usageCount' | 
     createdAt: now,
   };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('discounts').insert([{
-        id,
-        code: newDiscount.code,
-        type: newDiscount.type,
-        value: newDiscount.value,
-        min_purchase: newDiscount.minPurchase || null,
-        usage_limit: newDiscount.usageLimit || null,
-        usage_count: 0,
-        status: newDiscount.status,
-        starts_at: newDiscount.startsAt || null,
-        ends_at: newDiscount.endsAt || null,
-        created_at: now,
-      }]);
-    } catch (err) {
-      console.error('Failed to create discount in Supabase:', err);
-    }
+    const { error } = await supabase.from('discounts').insert([{
+      id,
+      code: newDiscount.code,
+      type: newDiscount.type,
+      value: newDiscount.value,
+      min_purchase: newDiscount.minPurchase || null,
+      usage_limit: newDiscount.usageLimit || null,
+      usage_count: 0,
+      status: newDiscount.status,
+      starts_at: newDiscount.startsAt || null,
+      ends_at: newDiscount.endsAt || null,
+      created_at: now,
+    }]);
+    if (error) throw new Error(formatSupabaseWriteError('discounts', error));
   }
 
   const list = readJsonFile<Discount[]>(DISCOUNTS_FILE, INITIAL_DISCOUNTS);
@@ -954,44 +1051,69 @@ export async function createDiscount(data: Omit<Discount, 'id' | 'usageCount' | 
 }
 
 export async function updateDiscount(id: string, updates: Partial<Discount>): Promise<Discount | null> {
+  const all = await getDiscounts();
+  const existing = all.find((d) => d.id === id);
+  if (!existing) return null;
+
+  const updated: Discount = {
+    ...existing,
+    ...updates,
+    code: updates.code ? updates.code.toUpperCase().trim() : existing.code,
+  };
+
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const dbPayload = {
+      id: updated.id,
+      code: updated.code,
+      type: updated.type,
+      value: updated.value,
+      min_purchase: updated.minPurchase ?? null,
+      usage_limit: updated.usageLimit ?? null,
+      usage_count: updated.usageCount ?? 0,
+      status: updated.status,
+      starts_at: updated.startsAt ?? null,
+      ends_at: updated.endsAt ?? null,
+      created_at: updated.createdAt,
+    };
+    const { error } = await supabase.from('discounts').upsert(dbPayload, { onConflict: 'id' });
+    if (error) throw new Error(formatSupabaseWriteError('discounts', error));
+  }
+
   const list = readJsonFile<Discount[]>(DISCOUNTS_FILE, INITIAL_DISCOUNTS);
   const idx = list.findIndex((d) => d.id === id);
-  if (idx === -1) return null;
-  list[idx] = { ...list[idx], ...updates };
+  if (idx !== -1) {
+    list[idx] = updated;
+  } else {
+    list.unshift(updated);
+  }
   writeJsonFile(DISCOUNTS_FILE, list);
 
-  const supabase = getSupabaseServerClient();
-  if (supabase) {
-    try {
-      await supabase.from('discounts').update(updates).eq('id', id);
-    } catch (err) {
-      console.error('Failed to update discount in Supabase:', err);
-    }
-  }
-  return list[idx];
+  return updated;
 }
 
 export async function deleteDiscount(id: string): Promise<boolean> {
-  const supabase = getSupabaseServerClient();
+  let deletedFromSupabase = false;
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('discounts').delete().eq('id', id);
-    } catch (err) {
-      console.error('Failed to delete discount in Supabase:', err);
-    }
+    const { error } = await supabase.from('discounts').delete().eq('id', id);
+    if (error) throw new Error(formatSupabaseWriteError('discounts', error));
+    deletedFromSupabase = true;
   }
 
   const list = readJsonFile<Discount[]>(DISCOUNTS_FILE, INITIAL_DISCOUNTS);
   const filtered = list.filter((d) => d.id !== id);
-  if (filtered.length === list.length) return false;
-  writeJsonFile(DISCOUNTS_FILE, filtered);
-  return true;
+  const deletedFromLocal = filtered.length !== list.length;
+  if (deletedFromLocal) {
+    writeJsonFile(DISCOUNTS_FILE, filtered);
+  }
+  return deletedFromLocal || deletedFromSupabase;
 }
 
 // ---------------- DRAFT ORDERS ---------------- //
 
 export async function getDraftOrders(): Promise<DraftOrder[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase.from('draft_orders').select('*').order('created_at', { ascending: false });
@@ -1024,26 +1146,23 @@ export async function createDraftOrder(data: Omit<DraftOrder, 'id' | 'draftNumbe
   const now = new Date().toISOString();
   const newDraft: DraftOrder = { ...data, id, draftNumber, createdAt: now };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('draft_orders').insert([{
-        id,
-        draft_number: draftNumber,
-        customer_name: newDraft.customerName,
-        email: newDraft.email,
-        phone: newDraft.phone || null,
-        items: newDraft.items,
-        subtotal: newDraft.subtotal,
-        shipping_fee: newDraft.shippingFee,
-        total: newDraft.total,
-        status: newDraft.status,
-        notes: newDraft.notes || null,
-        created_at: now,
-      }]);
-    } catch (err) {
-      console.error('Failed to create draft order in Supabase:', err);
-    }
+    const { error } = await supabase.from('draft_orders').insert([{
+      id,
+      draft_number: draftNumber,
+      customer_name: newDraft.customerName,
+      email: newDraft.email,
+      phone: newDraft.phone || null,
+      items: newDraft.items,
+      subtotal: newDraft.subtotal,
+      shipping_fee: newDraft.shippingFee,
+      total: newDraft.total,
+      status: newDraft.status,
+      notes: newDraft.notes || null,
+      created_at: now,
+    }]);
+    if (error) throw new Error(formatSupabaseWriteError('draft_orders', error));
   }
 
   const list = readJsonFile<DraftOrder[]>(DRAFT_ORDERS_FILE, []);
@@ -1055,7 +1174,7 @@ export async function createDraftOrder(data: Omit<DraftOrder, 'id' | 'draftNumbe
 // ---------------- ABANDONED CHECKOUTS ---------------- //
 
 export async function getAbandonedCheckouts(): Promise<AbandonedCheckout[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase.from('abandoned_checkouts').select('*').order('created_at', { ascending: false });
@@ -1084,10 +1203,10 @@ export async function recordAbandonedCheckout(data: Omit<AbandonedCheckout, 'id'
   const now = new Date().toISOString();
   const record: AbandonedCheckout = { ...data, id, checkoutNumber, createdAt: now };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
-      await supabase.from('abandoned_checkouts').insert([{
+      const { error } = await supabase.from('abandoned_checkouts').insert([{
         id,
         checkout_number: checkoutNumber,
         customer_email: record.customerEmail,
@@ -1097,6 +1216,7 @@ export async function recordAbandonedCheckout(data: Omit<AbandonedCheckout, 'id'
         recovery_status: record.recoveryStatus,
         created_at: now,
       }]);
+      if (error) console.error('Supabase insert abandoned checkout error:', error);
     } catch (err) {
       console.error('Failed to record abandoned checkout in Supabase:', err);
     }
@@ -1109,27 +1229,28 @@ export async function recordAbandonedCheckout(data: Omit<AbandonedCheckout, 'id'
 }
 
 export async function updateAbandonedStatus(id: string, status: AbandonedCheckout['recoveryStatus']): Promise<boolean> {
-  const supabase = getSupabaseServerClient();
+  let updatedInSupabase = false;
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('abandoned_checkouts').update({ recovery_status: status }).eq('id', id);
-    } catch (err) {
-      console.error('Failed to update abandoned status in Supabase:', err);
-    }
+    const { error } = await supabase.from('abandoned_checkouts').update({ recovery_status: status }).eq('id', id);
+    if (error) throw new Error(formatSupabaseWriteError('abandoned_checkouts', error));
+    updatedInSupabase = true;
   }
 
   const list = readJsonFile<AbandonedCheckout[]>(ABANDONED_FILE, []);
   const item = list.find((a) => a.id === id);
-  if (!item) return false;
-  item.recoveryStatus = status;
-  writeJsonFile(ABANDONED_FILE, list);
-  return true;
+  if (item) {
+    item.recoveryStatus = status;
+    writeJsonFile(ABANDONED_FILE, list);
+    return true;
+  }
+  return updatedInSupabase;
 }
 
 // ---------------- REVIEWS ---------------- //
 
 export async function getReviews(): Promise<ProductReview[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase.from('product_reviews').select('*').order('created_at', { ascending: false });
@@ -1165,10 +1286,10 @@ export async function createReview(data: Omit<ProductReview, 'id' | 'createdAt'>
   const now = new Date().toISOString();
   const newRev: ProductReview = { ...data, id, createdAt: now };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
-      await supabase.from('product_reviews').insert([{
+      const { error } = await supabase.from('product_reviews').insert([{
         id,
         product_id: newRev.productId,
         product_name: newRev.productName,
@@ -1181,6 +1302,7 @@ export async function createReview(data: Omit<ProductReview, 'id' | 'createdAt'>
         status: newRev.status,
         created_at: now,
       }]);
+      if (error) console.error('Supabase insert review error:', error);
     } catch (err) {
       console.error('Failed to create review in Supabase:', err);
     }
@@ -1193,27 +1315,28 @@ export async function createReview(data: Omit<ProductReview, 'id' | 'createdAt'>
 }
 
 export async function updateReviewStatus(id: string, status: ProductReview['status']): Promise<boolean> {
-  const supabase = getSupabaseServerClient();
+  let updatedInSupabase = false;
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('product_reviews').update({ status }).eq('id', id);
-    } catch (err) {
-      console.error('Failed to update review status in Supabase:', err);
-    }
+    const { error } = await supabase.from('product_reviews').update({ status }).eq('id', id);
+    if (error) throw new Error(formatSupabaseWriteError('product_reviews', error));
+    updatedInSupabase = true;
   }
 
   const list = readJsonFile<ProductReview[]>(REVIEWS_FILE, INITIAL_REVIEWS);
   const item = list.find((r) => r.id === id);
-  if (!item) return false;
-  item.status = status;
-  writeJsonFile(REVIEWS_FILE, list);
-  return true;
+  if (item) {
+    item.status = status;
+    writeJsonFile(REVIEWS_FILE, list);
+    return true;
+  }
+  return updatedInSupabase;
 }
 
 // ---------------- SUBSCRIBERS ---------------- //
 
 export async function getSubscribers(): Promise<Subscriber[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase.from('subscribers').select('*').order('created_at', { ascending: false });
@@ -1241,7 +1364,7 @@ export async function addSubscriber(email: string, source: string = 'footer'): P
   const now = new Date().toISOString();
   const newSub: Subscriber = { id, email: cleanEmail, source, createdAt: now };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       await supabase.from('subscribers').insert([{
@@ -1263,7 +1386,7 @@ export async function addSubscriber(email: string, source: string = 'footer'): P
 // ---------------- COLLECTIONS ---------------- //
 
 export async function getCollections(): Promise<Collection[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase.from('collections').select('*');
@@ -1291,30 +1414,46 @@ export async function getCollections(): Promise<Collection[]> {
 }
 
 export async function updateCollection(id: string, updates: Partial<Collection>): Promise<Collection | null> {
+  const all = await getCollections();
+  const existing = all.find((c) => c.id === id);
+  if (!existing) return null;
+
+  const updated: Collection = { ...existing, ...updates };
+
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const dbPayload = {
+      id: updated.id,
+      slug: updated.slug,
+      name: updated.name,
+      description: updated.description || '',
+      image: updated.image || '',
+      product_count: updated.productCount ?? 0,
+      status: updated.status || 'ACTIVE',
+    };
+    const { error } = await supabase.from('collections').upsert(dbPayload, { onConflict: 'id' });
+    if (error) throw new Error(formatSupabaseWriteError('collections', error));
+  }
+
   const list = readJsonFile<Collection[]>(COLLECTIONS_FILE, INITIAL_COLLECTIONS);
   const idx = list.findIndex((c) => c.id === id);
-  if (idx === -1) return null;
-  list[idx] = { ...list[idx], ...updates };
+  if (idx !== -1) {
+    list[idx] = updated;
+  } else {
+    list.unshift(updated);
+  }
   writeJsonFile(COLLECTIONS_FILE, list);
 
-  const supabase = getSupabaseServerClient();
-  if (supabase) {
-    try {
-      await supabase.from('collections').update(updates).eq('id', id);
-    } catch (err) {
-      console.error('Failed to update collection in Supabase:', err);
-    }
-  }
-  return list[idx];
+  return updated;
 }
 
 // ---------------- STORE SETTINGS ---------------- //
 
 export async function getStoreSettings(): Promise<StoreSettings> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
-      const { data, error } = await supabase.from('store_settings').select('*').eq('id', 'default').single();
+      const { data, error } = await supabase.from('store_settings').select('*').eq('id', 'default').maybeSingle();
       if (!error && data && data.data) {
         const s = data.data as StoreSettings;
         return {
@@ -1358,7 +1497,7 @@ export async function getStoreSettings(): Promise<StoreSettings> {
 
 export async function updateStoreSettings(updates: Partial<StoreSettings>): Promise<StoreSettings> {
   const current = await getStoreSettings();
-  const merged: StoreSettings = {
+  let merged: StoreSettings = {
     ...current,
     ...updates,
     homepageContent: {
@@ -1367,19 +1506,16 @@ export async function updateStoreSettings(updates: Partial<StoreSettings>): Prom
     },
   };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      const { error } = await supabase.from('store_settings').upsert({
-        id: 'default',
-        data: merged,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'id' });
-      if (error) {
-        console.error('Supabase updateStoreSettings error:', error);
-      }
-    } catch (err) {
-      console.error('Failed to update settings in Supabase:', err);
+    merged = await offloadBase64StringsInObject(supabase, merged);
+    const { error } = await supabase.from('store_settings').upsert({
+      id: 'default',
+      data: merged,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'id' });
+    if (error) {
+      throw new Error(formatSupabaseWriteError('store_settings', error));
     }
   }
 
@@ -1415,7 +1551,7 @@ export async function updateStoreSettings(updates: Partial<StoreSettings>): Prom
 // ---------------- JOURNAL / BLOG ---------------- //
 
 export async function getJournalArticles(): Promise<JournalArticle[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase.from('journal_articles').select('*').order('published_at', { ascending: false });
@@ -1445,21 +1581,39 @@ export async function getJournalArticles(): Promise<JournalArticle[]> {
 }
 
 export async function updateJournalArticle(id: string, updates: Partial<JournalArticle>): Promise<JournalArticle | null> {
+  const all = await getJournalArticles();
+  const existing = all.find((a) => a.id === id);
+  if (!existing) return null;
+
+  const updated: JournalArticle = { ...existing, ...updates };
+
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const dbPayload = {
+      id: updated.id,
+      slug: updated.slug,
+      title: updated.title,
+      excerpt: updated.excerpt || '',
+      content: updated.content || '',
+      cover_image: updated.coverImage || '',
+      author: updated.author || 'Studio Team',
+      status: updated.status || 'PUBLISHED',
+      published_at: updated.publishedAt || new Date().toISOString(),
+    };
+    const { error } = await supabase.from('journal_articles').upsert(dbPayload, { onConflict: 'id' });
+    if (error) throw new Error(formatSupabaseWriteError('journal_articles', error));
+  }
+
   const list = readJsonFile<JournalArticle[]>(JOURNAL_FILE, INITIAL_JOURNAL);
   const idx = list.findIndex((a) => a.id === id);
-  if (idx === -1) return null;
-  list[idx] = { ...list[idx], ...updates };
+  if (idx !== -1) {
+    list[idx] = updated;
+  } else {
+    list.unshift(updated);
+  }
   writeJsonFile(JOURNAL_FILE, list);
 
-  const supabase = getSupabaseServerClient();
-  if (supabase) {
-    try {
-      await supabase.from('journal_articles').update(updates).eq('id', id);
-    } catch (err) {
-      console.error('Failed to update journal article in Supabase:', err);
-    }
-  }
-  return list[idx];
+  return updated;
 }
 
 export async function createJournalArticle(articleData: Omit<JournalArticle, 'id' | 'publishedAt'>): Promise<JournalArticle> {
@@ -1471,48 +1625,46 @@ export async function createJournalArticle(articleData: Omit<JournalArticle, 'id
     publishedAt: now,
   };
 
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const { error } = await supabase.from('journal_articles').insert([{
+      id: newArticle.id,
+      slug: newArticle.slug,
+      title: newArticle.title,
+      excerpt: newArticle.excerpt,
+      content: newArticle.content,
+      cover_image: newArticle.coverImage,
+      author: newArticle.author,
+      status: newArticle.status,
+      published_at: newArticle.publishedAt
+    }]);
+    if (error) throw new Error(formatSupabaseWriteError('journal_articles', error));
+  }
+
   const list = readJsonFile<JournalArticle[]>(JOURNAL_FILE, INITIAL_JOURNAL);
   list.unshift(newArticle);
   writeJsonFile(JOURNAL_FILE, list);
-
-  const supabase = getSupabaseServerClient();
-  if (supabase) {
-    try {
-      await supabase.from('journal_articles').insert([{
-        id: newArticle.id,
-        slug: newArticle.slug,
-        title: newArticle.title,
-        excerpt: newArticle.excerpt,
-        content: newArticle.content,
-        cover_image: newArticle.coverImage,
-        author: newArticle.author,
-        status: newArticle.status,
-        published_at: newArticle.publishedAt
-      }]);
-    } catch (err) {
-      console.error('Failed to insert journal article into Supabase:', err);
-    }
-  }
 
   return newArticle;
 }
 
 export async function deleteJournalArticle(id: string): Promise<boolean> {
-  const list = readJsonFile<JournalArticle[]>(JOURNAL_FILE, INITIAL_JOURNAL);
-  const filtered = list.filter((a) => a.id !== id);
-  if (filtered.length === list.length) return false;
-  writeJsonFile(JOURNAL_FILE, filtered);
-
-  const supabase = getSupabaseServerClient();
+  let deletedFromSupabase = false;
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('journal_articles').delete().eq('id', id);
-    } catch (err) {
-      console.error('Failed to delete journal article in Supabase:', err);
-    }
+    const { error } = await supabase.from('journal_articles').delete().eq('id', id);
+    if (error) throw new Error(formatSupabaseWriteError('journal_articles', error));
+    deletedFromSupabase = true;
   }
 
-  return true;
+  const list = readJsonFile<JournalArticle[]>(JOURNAL_FILE, INITIAL_JOURNAL);
+  const filtered = list.filter((a) => a.id !== id);
+  const deletedFromLocal = filtered.length !== list.length;
+  if (deletedFromLocal) {
+    writeJsonFile(JOURNAL_FILE, filtered);
+  }
+
+  return deletedFromLocal || deletedFromSupabase;
 }
 
 // ---------------- STRAVA PRE-ORDERS & PRODUCTION QUEUE ---------------- //
@@ -1536,7 +1688,7 @@ function maskOrderId(orderId: string): string {
 }
 
 export async function getStravaOrders(): Promise<StravaPreOrder[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -1620,7 +1772,7 @@ export async function getStravaOrderById(id: string): Promise<StravaPreOrder | u
   });
 }
 
-export async function createStravaOrder(order: StravaPreOrder): Promise<StravaPreOrder> {
+export async function createStravaOrder(order: StravaPreOrder, strictSupabase: boolean = false): Promise<StravaPreOrder> {
   const now = new Date().toISOString();
   const qty = Number(order.qty ?? order.paymentDetails?.qty ?? order.production?.qty ?? 1);
   const unitPrice = order.unitPrice !== undefined ? Number(order.unitPrice) : (order.price !== undefined ? Number(order.price) : 0);
@@ -1692,35 +1844,37 @@ export async function createStravaOrder(order: StravaPreOrder): Promise<StravaPr
     updatedAt: now,
   };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('strava_orders').insert([{
-        id: newOrder.id,
-        order_number: newOrder.orderNumber,
-        product_type: newOrder.productType,
-        variation_id: newOrder.variationId,
-        variation_name: newOrder.variationName,
-        customer: newOrder.customer,
-        price: newOrder.price,
-        subtotal: newOrder.subtotal,
-        shipping_fee: newOrder.shippingFee,
-        shipping_region: newOrder.shippingRegion || null,
-        total: newOrder.total,
-        status: newOrder.status,
-        payment_method: newOrder.paymentMethod,
-        payment_verified: Boolean(newOrder.paymentVerified),
-        payment_verified_at: newOrder.paymentVerifiedAt || null,
-        clicky_fee: newOrder.clickyFee || 0,
-        payment_details: enrichedPaymentDetails,
-        strava_data: newOrder.stravaData || null,
-        production: enrichedProduction,
-        is_example: Boolean(newOrder.isExample),
-        created_at: newOrder.createdAt,
-        updated_at: newOrder.updatedAt,
-      }]);
-    } catch (err) {
-      console.error('Failed to insert strava order into Supabase:', err);
+    const { error } = await supabase.from('strava_orders').upsert([{
+      id: newOrder.id,
+      order_number: newOrder.orderNumber,
+      product_type: newOrder.productType,
+      variation_id: newOrder.variationId,
+      variation_name: newOrder.variationName,
+      customer: newOrder.customer,
+      price: newOrder.price,
+      subtotal: newOrder.subtotal,
+      shipping_fee: newOrder.shippingFee,
+      shipping_region: newOrder.shippingRegion || null,
+      total: newOrder.total,
+      status: newOrder.status,
+      payment_method: newOrder.paymentMethod,
+      payment_verified: Boolean(newOrder.paymentVerified),
+      payment_verified_at: newOrder.paymentVerifiedAt || null,
+      clicky_fee: newOrder.clickyFee || 0,
+      payment_details: enrichedPaymentDetails,
+      strava_data: newOrder.stravaData || null,
+      production: enrichedProduction,
+      is_example: Boolean(newOrder.isExample),
+      created_at: newOrder.createdAt,
+      updated_at: newOrder.updatedAt,
+    }], { onConflict: 'id' });
+    if (error) {
+      console.error('Failed to insert strava order into Supabase:', error);
+      if (strictSupabase) {
+        throw new Error(formatSupabaseWriteError('strava_orders', error));
+      }
     }
   }
 
@@ -1858,30 +2012,30 @@ export async function updateStravaOrderStatus(
   }
   writeJsonFile(STRAVA_ORDERS_FILE, list);
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase
-        .from('strava_orders')
-        .update({
-          status: updated.status,
-          customer: updated.customer,
-          variation_name: updated.variationName,
-          variation_id: updated.variationId,
-          price: updated.price,
-          subtotal: updated.subtotal,
-          shipping_fee: updated.shippingFee,
-          total: updated.total,
-          payment_verified: updated.paymentVerified,
-          payment_verified_at: updated.paymentVerifiedAt,
-          payment_details: updated.paymentDetails,
-          strava_data: updated.stravaData,
-          production: updated.production,
-          updated_at: now,
-        })
-        .or(`id.eq.${current.id},order_number.eq.${current.id}`);
-    } catch (err) {
-      console.error('Failed to update strava order in Supabase:', err);
+    const { error } = await supabase
+      .from('strava_orders')
+      .update({
+        status: updated.status,
+        customer: updated.customer,
+        variation_name: updated.variationName,
+        variation_id: updated.variationId,
+        price: updated.price,
+        subtotal: updated.subtotal,
+        shipping_fee: updated.shippingFee,
+        total: updated.total,
+        payment_verified: updated.paymentVerified,
+        payment_verified_at: updated.paymentVerifiedAt,
+        payment_details: updated.paymentDetails,
+        strava_data: updated.stravaData,
+        production: updated.production,
+        updated_at: now,
+      })
+      .or(`id.eq.${current.id},order_number.eq.${current.id}`);
+    if (error) {
+      console.error('Failed to update strava order in Supabase:', error);
+      return { success: false, error: formatSupabaseWriteError('strava_orders', error) };
     }
   }
 
@@ -1932,22 +2086,22 @@ export async function verifyClickyOrderPayment(
   }
   writeJsonFile(STRAVA_ORDERS_FILE, list);
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase
-        .from('strava_orders')
-        .update({
-          status: updated.status,
-          payment_verified: true,
-          payment_verified_at: now,
-          payment_details: updated.paymentDetails,
-          production: updated.production,
-          updated_at: now,
-        })
-        .or(`id.eq.${current.id},order_number.eq.${current.id}`);
-    } catch (err) {
-      console.error('Failed to update payment verification in Supabase:', err);
+    const { error } = await supabase
+      .from('strava_orders')
+      .update({
+        status: updated.status,
+        payment_verified: true,
+        payment_verified_at: now,
+        payment_details: updated.paymentDetails,
+        production: updated.production,
+        updated_at: now,
+      })
+      .or(`id.eq.${current.id},order_number.eq.${current.id}`);
+    if (error) {
+      console.error('Failed to update payment verification in Supabase:', error);
+      return { success: false, error: formatSupabaseWriteError('strava_orders', error) };
     }
   }
 
@@ -1985,10 +2139,10 @@ export async function saveStravaCustomerData(
   }
   writeJsonFile(STRAVA_ORDERS_FILE, list);
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
-      await supabase
+      const { error } = await supabase
         .from('strava_orders')
         .update({
           strava_data: updated.stravaData,
@@ -1996,6 +2150,9 @@ export async function saveStravaCustomerData(
           updated_at: now,
         })
         .or(`id.eq.${current.id},order_number.eq.${current.id}`);
+      if (error) {
+        console.error('Failed to save strava data to Supabase:', error);
+      }
     } catch (err) {
       console.error('Failed to save strava data to Supabase:', err);
     }
@@ -2006,17 +2163,16 @@ export async function saveStravaCustomerData(
 
 export async function deleteStravaOrder(id: string): Promise<boolean> {
   let deletedFromSupabase = false;
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      const { error } = await supabase
-        .from('strava_orders')
-        .delete()
-        .or(`id.eq.${id},order_number.eq.${id}`);
-      if (!error) deletedFromSupabase = true;
-    } catch (err) {
-      console.error('Failed to delete strava order in Supabase:', err);
+    const { error } = await supabase
+      .from('strava_orders')
+      .delete()
+      .or(`id.eq.${id},order_number.eq.${id}`);
+    if (error) {
+      throw new Error(formatSupabaseWriteError('strava_orders', error));
     }
+    deletedFromSupabase = true;
   }
 
   const list = readJsonFile<StravaPreOrder[]>(STRAVA_ORDERS_FILE, []);
@@ -2029,12 +2185,11 @@ export async function deleteStravaOrder(id: string): Promise<boolean> {
 }
 
 export async function clearExampleStravaOrders(): Promise<number> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
-    try {
-      await supabase.from('strava_orders').delete().or('is_example.eq.true,id.ilike.%EXAMPLE%,order_number.ilike.%EXAMPLE%');
-    } catch (err) {
-      console.error('Failed to delete example strava orders in Supabase:', err);
+    const { error } = await supabase.from('strava_orders').delete().or('is_example.eq.true,id.ilike.%EXAMPLE%,order_number.ilike.%EXAMPLE%');
+    if (error) {
+      throw new Error(formatSupabaseWriteError('strava_orders', error));
     }
   }
 
@@ -2047,6 +2202,28 @@ export async function clearExampleStravaOrders(): Promise<number> {
 
 export async function getQueueSettings(): Promise<QueueSettings> {
   const fallback = DEFAULT_QUEUE_SETTINGS;
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('store_settings')
+        .select('data')
+        .eq('id', 'queue_settings')
+        .maybeSingle();
+      if (!error && data?.data) {
+        const storedDb = data.data as Partial<QueueSettings>;
+        return {
+          ...fallback,
+          ...storedDb,
+          stageLabels: {
+            ...DEFAULT_STAGE_LABELS,
+            ...(storedDb.stageLabels || {}),
+          },
+        };
+      }
+    } catch {}
+  }
+
   const stored = readJsonFile<QueueSettings>(QUEUE_SETTINGS_FILE, fallback);
   return {
     ...fallback,
@@ -2069,6 +2246,19 @@ export async function updateQueueSettings(settings: Partial<QueueSettings>): Pro
     },
     updatedAt: new Date().toISOString(),
   };
+
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const { error } = await supabase.from('store_settings').upsert({
+      id: 'queue_settings',
+      data: updated,
+      updated_at: updated.updatedAt,
+    }, { onConflict: 'id' });
+    if (error) {
+      throw new Error(formatSupabaseWriteError('store_settings', error));
+    }
+  }
+
   writeJsonFile(QUEUE_SETTINGS_FILE, updated);
   return true;
 }
@@ -2183,7 +2373,7 @@ export async function getPublicProductionQueue(): Promise<{
 // ---------------- COMING SOON NOTIFY LIST ---------------- //
 
 export async function getNotifyList(): Promise<NotifyListEntry[]> {
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -2216,7 +2406,7 @@ export async function addNotifyListEntry(
     createdAt: now,
   };
 
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       await supabase.from('notify_list').insert([
@@ -2272,14 +2462,14 @@ export function getDefaultStravaMediaConfig(): StravaMediaConfig {
 
 export async function getStravaMediaConfig(): Promise<StravaMediaConfig> {
   const fallback = getDefaultStravaMediaConfig();
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
         .from('store_settings')
         .select('data')
         .eq('id', 'strava_media')
-        .single();
+        .maybeSingle();
       if (!error && data?.data) {
         return {
           ...fallback,
@@ -2331,34 +2521,32 @@ export async function updateStravaMediaConfig(
     updatedAt: new Date().toISOString(),
   };
 
-  writeJsonFile(STRAVA_MEDIA_FILE, updated);
-
-  const supabase = getSupabaseServerClient();
+  const supabase = await getResolvedSupabaseServerClient();
+  let cleanedUpdated = updated;
   if (supabase) {
-    try {
-      const { error } = await supabase.from('store_settings').upsert({
-        id: 'strava_media',
-        data: updated,
-        updated_at: updated.updatedAt,
-      }, { onConflict: 'id' });
-      if (error) {
-        console.error('Supabase updateStravaMediaConfig error:', error);
-      }
-    } catch (err) {
-      console.error('Failed to persist strava_media to Supabase:', err);
+    cleanedUpdated = await offloadBase64StringsInObject(supabase, updated);
+    const { error } = await supabase.from('store_settings').upsert({
+      id: 'strava_media',
+      data: cleanedUpdated,
+      updated_at: cleanedUpdated.updatedAt,
+    }, { onConflict: 'id' });
+    if (error) {
+      throw new Error(formatSupabaseWriteError('store_settings', error));
     }
   }
+
+  writeJsonFile(STRAVA_MEDIA_FILE, cleanedUpdated);
 
   // Cross-sync heroImage to store settings if heroImage was changed
   if (updates.heroImage) {
     try {
       const currentSettings = await getStoreSettings();
-      if (currentSettings.homepageContent?.heroMainImage !== updates.heroImage) {
+      if (currentSettings.homepageContent?.heroMainImage !== cleanedUpdated.heroImage) {
         const mergedSettings: StoreSettings = {
           ...currentSettings,
           homepageContent: {
             ...(currentSettings.homepageContent || DEFAULT_HOMEPAGE_CONTENT),
-            heroMainImage: updates.heroImage,
+            heroMainImage: cleanedUpdated.heroImage,
           },
         };
         writeJsonFile(SETTINGS_FILE, mergedSettings);
@@ -2375,7 +2563,7 @@ export async function updateStravaMediaConfig(
     }
   }
 
-  return updated;
+  return cleanedUpdated;
 }
 
 // ---------------- DYNAMIC SUPABASE CONFIGURATION ---------------- //
@@ -2403,6 +2591,20 @@ export function saveStoredSupabaseConfig(config: Partial<SupabaseConfigData>): b
 // ---------------- PRODUCTION BATCHES & SCHEDULING ---------------- //
 
 export async function getProductionBatches(): Promise<ProductionBatch[]> {
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('store_settings')
+        .select('data')
+        .eq('id', 'production_batches')
+        .maybeSingle();
+      if (!error && Array.isArray(data?.data) && data.data.length > 0) {
+        return data.data as ProductionBatch[];
+      }
+    } catch {}
+  }
+
   const batches = readJsonFile<ProductionBatch[]>(BATCHES_FILE, []);
   if (!batches || batches.length === 0) {
     const defaultBatch: ProductionBatch = {
@@ -2418,6 +2620,21 @@ export async function getProductionBatches(): Promise<ProductionBatch[]> {
     return [defaultBatch];
   }
   return batches;
+}
+
+async function persistProductionBatches(list: ProductionBatch[]): Promise<void> {
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const { error } = await supabase.from('store_settings').upsert({
+      id: 'production_batches',
+      data: list,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'id' });
+    if (error) {
+      throw new Error(formatSupabaseWriteError('store_settings', error));
+    }
+  }
+  writeJsonFile(BATCHES_FILE, list);
 }
 
 export async function createProductionBatch(data: {
@@ -2437,9 +2654,9 @@ export async function createProductionBatch(data: {
     updatedAt: now,
   };
 
-  const list = readJsonFile<ProductionBatch[]>(BATCHES_FILE, []);
-  list.unshift(newBatch);
-  writeJsonFile(BATCHES_FILE, list);
+  const list = await getProductionBatches();
+  const nextList = [newBatch, ...list];
+  await persistProductionBatches(nextList);
   return newBatch;
 }
 
@@ -2447,7 +2664,7 @@ export async function updateProductionBatch(
   id: string,
   updates: Partial<ProductionBatch>
 ): Promise<ProductionBatch | null> {
-  const list = readJsonFile<ProductionBatch[]>(BATCHES_FILE, []);
+  const list = await getProductionBatches();
   const index = list.findIndex((b) => b.id === id);
   if (index === -1) return null;
 
@@ -2457,16 +2674,17 @@ export async function updateProductionBatch(
     updatedAt: new Date().toISOString(),
   };
 
-  list[index] = updated;
-  writeJsonFile(BATCHES_FILE, list);
+  const nextList = [...list];
+  nextList[index] = updated;
+  await persistProductionBatches(nextList);
   return updated;
 }
 
 export async function deleteProductionBatch(id: string): Promise<boolean> {
-  const list = readJsonFile<ProductionBatch[]>(BATCHES_FILE, []);
+  const list = await getProductionBatches();
   const filtered = list.filter((b) => b.id !== id);
   if (filtered.length === list.length) return false;
-  writeJsonFile(BATCHES_FILE, filtered);
+  await persistProductionBatches(filtered);
   return true;
 }
 
@@ -2630,7 +2848,7 @@ export async function batchImportStravaOrders(
       updatedAt: now,
     };
 
-    const saved = await createStravaOrder(newOrder);
+    const saved = await createStravaOrder(newOrder, true);
     existingOrders.push(saved);
     importedList.push(saved);
   }
@@ -2641,8 +2859,35 @@ export async function batchImportStravaOrders(
 // ---------------- INSPO ITEMS ---------------- //
 
 export async function getInspoList(): Promise<InspoItem[]> {
-  const items = readJsonFile<InspoItem[]>(INSPO_FILE, []);
-  return items;
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('store_settings')
+        .select('data')
+        .eq('id', 'inspo_items')
+        .maybeSingle();
+      if (!error && Array.isArray(data?.data)) {
+        return data.data as InspoItem[];
+      }
+    } catch {}
+  }
+  return readJsonFile<InspoItem[]>(INSPO_FILE, []);
+}
+
+async function persistInspoList(list: InspoItem[]): Promise<void> {
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const { error } = await supabase.from('store_settings').upsert({
+      id: 'inspo_items',
+      data: list,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'id' });
+    if (error) {
+      throw new Error(formatSupabaseWriteError('store_settings', error));
+    }
+  }
+  writeJsonFile(INSPO_FILE, list);
 }
 
 export async function createInspoItem(data: {
@@ -2684,9 +2929,9 @@ export async function createInspoItem(data: {
     updatedAt: now,
   };
 
-  const list = readJsonFile<InspoItem[]>(INSPO_FILE, []);
-  list.unshift(newItem);
-  writeJsonFile(INSPO_FILE, list);
+  const list = await getInspoList();
+  const nextList = [newItem, ...list];
+  await persistInspoList(nextList);
   return newItem;
 }
 
@@ -2694,7 +2939,7 @@ export async function updateInspoItem(
   id: string,
   updates: Partial<InspoItem>
 ): Promise<InspoItem | null> {
-  const list = readJsonFile<InspoItem[]>(INSPO_FILE, []);
+  const list = await getInspoList();
   const index = list.findIndex((i) => i.id === id);
   if (index === -1) return null;
 
@@ -2704,16 +2949,17 @@ export async function updateInspoItem(
     updatedAt: new Date().toISOString(),
   };
 
-  list[index] = updated;
-  writeJsonFile(INSPO_FILE, list);
+  const nextList = [...list];
+  nextList[index] = updated;
+  await persistInspoList(nextList);
   return updated;
 }
 
 export async function deleteInspoItem(id: string): Promise<boolean> {
-  const list = readJsonFile<InspoItem[]>(INSPO_FILE, []);
+  const list = await getInspoList();
   const filtered = list.filter((i) => i.id !== id);
   if (filtered.length === list.length) return false;
-  writeJsonFile(INSPO_FILE, filtered);
+  await persistInspoList(filtered);
   return true;
 }
 

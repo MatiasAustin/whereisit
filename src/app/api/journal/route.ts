@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getJournalArticles, updateJournalArticle, createJournalArticle, deleteJournalArticle } from '@/lib/storage';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET() {
   try {
     const articles = await getJournalArticles();
     return NextResponse.json({ success: true, data: articles });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch journal articles' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch journal articles' }, { status: 500 });
   }
 }
 
@@ -27,8 +30,8 @@ export async function POST(request: Request) {
       status: body.status || 'PUBLISHED',
     });
     return NextResponse.json({ success: true, data: newArticle });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to create article' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to create article' }, { status: 500 });
   }
 }
 
@@ -44,8 +47,8 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Article not found' }, { status: 404 });
     }
     return NextResponse.json({ success: true, data: updated });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to update article' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update article' }, { status: 500 });
   }
 }
 
@@ -61,7 +64,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Article not found' }, { status: 404 });
     }
     return NextResponse.json({ success: true, message: 'Article deleted successfully' });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to delete article' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete article' }, { status: 500 });
   }
 }

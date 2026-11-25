@@ -9,6 +9,7 @@ import { DEFAULT_SHIPPING_CARRIERS } from '@/lib/studioDefaults';
 
 export default function ShippingSettingsPage() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [newCarrierName, setNewCarrierName] = useState('');
   const [newCarrierFee, setNewCarrierFee] = useState<number>(10000);
@@ -17,7 +18,10 @@ export default function ShippingSettingsPage() {
 
   useEffect(() => {
     let mounted = true;
-    fetch('/api/settings')
+    fetch(`/api/settings?_t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Pragma: 'no-cache', 'Cache-Control': 'no-cache' },
+    })
       .then((r) => r.json())
       .then((d) => {
         if (!mounted) return;
@@ -104,23 +108,38 @@ export default function ShippingSettingsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!settings) return;
+    if (!settings || saving) return;
 
+    setSaving(true);
     try {
       const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
+        body: JSON.stringify({ shippingCarriers: settings.shippingCarriers }),
       });
-      if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        const updated = data.data || settings;
+        setSettings(updated);
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('whereisit_store_settings_override', JSON.stringify(updated));
+          }
+        } catch {}
         setSaved(true);
-        showSuccess('Tarif dan opsi pengiriman berhasil disimpan!');
+        showSuccess(
+          data.supabaseSaved
+            ? 'Tarif dan opsi pengiriman berhasil disimpan ke Supabase!'
+            : 'Tarif disimpan lokal (hubungkan Supabase di Settings > Database).'
+        );
         setTimeout(() => setSaved(false), 2500);
       } else {
-        showError('Gagal menyimpan pengaturan pengiriman.');
+        showError(data.error || 'Gagal menyimpan pengaturan pengiriman.');
       }
-    } catch (e) {
-      showError('Terjadi kesalahan jaringan.');
+    } catch (err: any) {
+      showError(err?.message || 'Terjadi kesalahan jaringan.');
+    } finally {
+      setSaving(false);
     }
   };
 

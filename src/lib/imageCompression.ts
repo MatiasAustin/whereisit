@@ -97,24 +97,21 @@ export async function compressImage(
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
 
-        // Check if image is PNG and whether we should preserve transparency
-        const isPng = file.type === 'image/png';
-        
-        if (!isPng || !preserveAlpha) {
-          // Fill background with white if alpha is not preserved
+        // Check whether we should preserve alpha transparency (WebP natively supports full 8-bit alpha!)
+        const hasAlpha = file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/gif';
+
+        if (hasAlpha && preserveAlpha) {
+          ctx.clearRect(0, 0, width, height);
+        } else {
+          // Fill background with white if alpha is not preserved (e.g. JPEG)
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(0, 0, width, height);
         }
 
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Determine output MIME type
-        // Use webp if supported, or preserve png for transparent logos
-        let outputType = 'image/webp';
-        if (isPng && preserveAlpha) {
-          // Test if browser supports image/webp with alpha or keep image/png
-          outputType = 'image/png';
-        }
+        // Encode as WebP (supports both lossy/near-lossless compression AND full alpha transparency, 5-10x smaller than PNG)
+        const outputType = 'image/webp';
 
         canvas.toBlob(
           (blob) => {
@@ -123,29 +120,36 @@ export async function compressImage(
               return;
             }
 
-            // Convert to dataUrl for immediate preview and DB storage
-            const dataUrl = canvas.toDataURL(outputType, quality);
-            const compressedSize = blob.size;
-            const originalSize = file.size;
-            const saved = Math.max(0, Math.round(((originalSize - compressedSize) / originalSize) * 100));
+            const actualType = blob.type || outputType;
+            const ext = actualType === 'image/webp' ? '.webp' : '.png';
 
-            const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, '') + (outputType === 'image/webp' ? '.webp' : '.png'), {
-              type: outputType,
-              lastModified: Date.now(),
-            });
+            const blobReader = new FileReader();
+            blobReader.onloadend = () => {
+              const dataUrl = (blobReader.result as string) || canvas.toDataURL(actualType, quality);
+              const compressedSize = blob.size;
+              const originalSize = file.size;
+              const saved = Math.max(0, Math.round(((originalSize - compressedSize) / originalSize) * 100));
 
-            resolve({
-              dataUrl,
-              blob,
-              file: compressedFile,
-              originalSize,
-              compressedSize,
-              originalSizeFormatted: formatBytes(originalSize),
-              compressedSizeFormatted: formatBytes(compressedSize),
-              savedPercent: saved,
-              width,
-              height,
-            });
+              const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, '') + ext, {
+                type: actualType,
+                lastModified: Date.now(),
+              });
+
+              resolve({
+                dataUrl,
+                blob,
+                file: compressedFile,
+                originalSize,
+                compressedSize,
+                originalSizeFormatted: formatBytes(originalSize),
+                compressedSizeFormatted: formatBytes(compressedSize),
+                savedPercent: saved,
+                width,
+                height,
+              });
+            };
+            blobReader.onerror = () => reject(new Error('Failed reading compressed blob'));
+            blobReader.readAsDataURL(blob);
           },
           outputType,
           quality

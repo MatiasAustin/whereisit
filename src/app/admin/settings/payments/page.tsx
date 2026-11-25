@@ -7,11 +7,15 @@ import { useToast } from '@/lib/toastContext';
 
 export default function PaymentsSettingsPage() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
+  const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const { showSuccess, showError } = useToast();
 
   useEffect(() => {
-    fetch('/api/settings')
+    fetch(`/api/settings?_t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Pragma: 'no-cache', 'Cache-Control': 'no-cache' },
+    })
       .then((r) => r.json())
       .then((d) => {
         if (d.success && d.data) {
@@ -37,23 +41,38 @@ export default function PaymentsSettingsPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!settings) return;
+    if (!settings || saving) return;
 
+    setSaving(true);
     try {
       const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
+        body: JSON.stringify({ paymentMethods: settings.paymentMethods }),
       });
-      if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        const updated = data.data || settings;
+        setSettings(updated);
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('whereisit_store_settings_override', JSON.stringify(updated));
+          }
+        } catch {}
         setSaved(true);
-        showSuccess('Metode pembayaran berhasil disimpan!');
+        showSuccess(
+          data.supabaseSaved
+            ? 'Metode pembayaran berhasil disimpan ke Supabase!'
+            : 'Metode pembayaran disimpan lokal (hubungkan Supabase di Settings > Database).'
+        );
         setTimeout(() => setSaved(false), 2500);
       } else {
-        showError('Gagal menyimpan metode pembayaran.');
+        showError(data.error || 'Gagal menyimpan metode pembayaran.');
       }
-    } catch (e) {
-      showError('Terjadi kesalahan jaringan.');
+    } catch (err: any) {
+      showError(err?.message || 'Terjadi kesalahan jaringan.');
+    } finally {
+      setSaving(false);
     }
   };
 

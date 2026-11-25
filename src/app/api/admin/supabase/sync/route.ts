@@ -1,12 +1,18 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { getSupabaseServerClient } from '@/lib/supabaseServer';
+import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
+import { INITIAL_PRODUCTS } from '@/lib/initialData';
 import {
   getProducts,
   getStravaOrders,
   getNotifyList,
   getStoreSettings,
+  updateStoreSettings,
   getStravaMediaConfig,
+  updateStravaMediaConfig,
+  getQueueSettings,
+  getProductionBatches,
+  getInspoList,
   getCollections,
   getCustomers,
   getDiscounts,
@@ -25,7 +31,7 @@ export async function POST() {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
     }
 
-    const supabase = getSupabaseServerClient();
+    const supabase = await getResolvedSupabaseServerClient();
     if (!supabase) {
       return NextResponse.json({
         success: false,
@@ -48,7 +54,10 @@ export async function POST() {
         'prod-006',
       ]);
 
-      const products = await getProducts();
+      let products = await getProducts();
+      if (products.length === 0) {
+        products = INITIAL_PRODUCTS;
+      }
       if (products.length > 0) {
         const payload = products.map((p) => ({
           id: p.id,
@@ -120,24 +129,11 @@ export async function POST() {
       report['strava_orders'] = { count: 0, error: e.message };
     }
 
-    // 3. Store Settings
+    // 3. Store Settings & Strava Media (also auto-offloads any legacy multi-MB base64 images to Supabase Storage)
     try {
-      const settings = await getStoreSettings();
-      const { error } = await supabase.from('store_settings').upsert({
-        id: 'default',
-        data: settings,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'id' });
-
-      // Sync Strava Media config as well
-      const media = await getStravaMediaConfig();
-      await supabase.from('store_settings').upsert({
-        id: 'strava_media',
-        data: media,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'id' });
-
-      report['store_settings'] = { count: 2, error: error?.message };
+      await updateStoreSettings({});
+      await updateStravaMediaConfig({});
+      report['store_settings'] = { count: 2 };
     } catch (e: any) {
       report['store_settings'] = { count: 0, error: e.message };
     }
@@ -278,7 +274,7 @@ export async function POST() {
       report['journal_articles'] = { count: 0, error: e.message };
     }
 
-    // 10. Store Settings
+    // 10. Store Settings, Queue Settings, Production Batches & Inspo Items
     try {
       const settings = await getStoreSettings();
       const { error } = await supabase.from('store_settings').upsert({
@@ -291,17 +287,24 @@ export async function POST() {
       report['store_settings'] = { count: 0, error: e.message };
     }
 
-    // 11. Strava Media Config
+    // 11. Strava Media, Queue Settings, Batches & Inspo
     try {
-      const mediaConfig = await getStravaMediaConfig();
-      const { error } = await supabase.from('store_settings').upsert({
-        id: 'strava_media',
-        data: mediaConfig,
-        updated_at: mediaConfig.updatedAt || new Date().toISOString(),
-      }, { onConflict: 'id' });
-      report['strava_media'] = { count: 1, error: error?.message };
+      const [mediaConfig, queueSettings, batches, inspoItems] = await Promise.all([
+        getStravaMediaConfig(),
+        getQueueSettings(),
+        getProductionBatches(),
+        getInspoList(),
+      ]);
+      const now = new Date().toISOString();
+      const { error } = await supabase.from('store_settings').upsert([
+        { id: 'strava_media', data: mediaConfig, updated_at: mediaConfig.updatedAt || now },
+        { id: 'queue_settings', data: queueSettings, updated_at: queueSettings.updatedAt || now },
+        { id: 'production_batches', data: batches, updated_at: now },
+        { id: 'inspo_items', data: inspoItems, updated_at: now },
+      ], { onConflict: 'id' });
+      report['strava_media_and_admin_configs'] = { count: 4, error: error?.message };
     } catch (e: any) {
-      report['strava_media'] = { count: 0, error: e.message };
+      report['strava_media_and_admin_configs'] = { count: 0, error: e.message };
     }
 
     return NextResponse.json({

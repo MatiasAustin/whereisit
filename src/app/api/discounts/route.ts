@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getDiscounts, createDiscount, updateDiscount, deleteDiscount } from '@/lib/storage';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET() {
   try {
     const discounts = await getDiscounts();
     return NextResponse.json({ success: true, data: discounts });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch discounts' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch discounts' }, { status: 500 });
   }
 }
 
@@ -27,8 +30,8 @@ export async function POST(request: Request) {
       endsAt: body.endsAt,
     });
     return NextResponse.json({ success: true, data: newDiscount }, { status: 201 });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to create discount' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to create discount' }, { status: 500 });
   }
 }
 
@@ -44,8 +47,8 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Discount not found' }, { status: 404 });
     }
     return NextResponse.json({ success: true, data: updated });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to update discount' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update discount' }, { status: 500 });
   }
 }
 
@@ -58,7 +61,7 @@ export async function DELETE(request: Request) {
     }
     const deleted = await deleteDiscount(id);
     return NextResponse.json({ success: deleted });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to delete discount' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete discount' }, { status: 500 });
   }
 }

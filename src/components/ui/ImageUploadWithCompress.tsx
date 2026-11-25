@@ -52,7 +52,28 @@ export default function ImageUploadWithCompress({
         dimensions: result.width && result.height ? `${result.width}x${result.height}` : 'SVG',
         format: result.file.type === 'image/webp' ? 'WebP' : result.file.type.replace('image/', '').toUpperCase(),
       });
-      onChange(result.dataUrl);
+
+      // Attempt uploading compressed asset to Supabase Storage / server upload endpoint first
+      // so database JSON payloads stay compact instead of embedding large base64 strings
+      let finalUrl = result.dataUrl;
+      try {
+        const formData = new FormData();
+        formData.append('file', result.file);
+        const uploadRes = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        if (uploadRes.ok) {
+          const uploadJson = await uploadRes.json();
+          if (uploadJson.success && uploadJson.url) {
+            finalUrl = uploadJson.url;
+          }
+        }
+      } catch (uploadErr) {
+        console.warn('Upload endpoint fallback to compressed dataUrl:', uploadErr);
+      }
+
+      onChange(finalUrl);
     } catch (err) {
       console.error('Image compression failed:', err);
       alert('Failed to process and compress image');

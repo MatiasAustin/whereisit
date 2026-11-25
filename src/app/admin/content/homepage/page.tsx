@@ -81,47 +81,42 @@ export default function HomepageEditorPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!settings) return;
+    if (!settings || saving) return;
 
     setSaving(true);
-    // Instant optimistic save to local storage
-    try {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('whereisit_store_settings_override', JSON.stringify(settings));
-        // Cross-mirror hero image to strava media override if heroMainImage exists
-        if (settings.homepageContent?.heroMainImage) {
-          const stravaCached = localStorage.getItem('whereisit_strava_media_override');
-          if (stravaCached) {
-            const stravaParsed = JSON.parse(stravaCached);
-            stravaParsed.heroImage = settings.homepageContent.heroMainImage;
-            localStorage.setItem('whereisit_strava_media_override', JSON.stringify(stravaParsed));
-          }
-        }
-      }
-    } catch {}
-
     try {
       const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
       });
-      const data = await res.json();
-      if (data.success) {
-        if (data.data) {
-          setSettings(data.data);
-          try {
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('whereisit_store_settings_override', JSON.stringify(data.data));
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        const updated = data.data || settings;
+        setSettings(updated);
+        try {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('whereisit_store_settings_override', JSON.stringify(updated));
+            if (updated.homepageContent?.heroMainImage) {
+              const stravaCached = localStorage.getItem('whereisit_strava_media_override');
+              if (stravaCached) {
+                const stravaParsed = JSON.parse(stravaCached);
+                stravaParsed.heroImage = updated.homepageContent.heroMainImage;
+                localStorage.setItem('whereisit_strava_media_override', JSON.stringify(stravaParsed));
+              }
             }
-          } catch {}
-        }
-        showSuccess('Konten homepage & storefront berhasil diperbarui!');
+          }
+        } catch {}
+        showSuccess(
+          data.supabaseSaved
+            ? 'Konten homepage & storefront berhasil disimpan ke Supabase!'
+            : 'Konten disimpan lokal (hubungkan Supabase di Settings > Database).'
+        );
       } else {
         showError(data.error || 'Gagal menyimpan perubahan.');
       }
-    } catch (e) {
-      showError('Terjadi kesalahan jaringan.');
+    } catch (err: any) {
+      showError(err?.message || 'Terjadi kesalahan jaringan.');
     } finally {
       setSaving(false);
     }

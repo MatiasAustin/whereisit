@@ -74,7 +74,28 @@ CREATE POLICY "Service role full control strava-uploads"
   USING (bucket_id = 'strava-uploads')
   WITH CHECK (bucket_id = 'strava-uploads');
 
--- 6. PERSIST INITIAL STRAVA MEDIA CONFIG TO STORE_SETTINGS (HERO & 3 BATCH 2 VARIATIONS)
+-- 5b. ENSURE STORE_SETTINGS, PRODUCTS, COLLECTIONS, JOURNAL & DISCOUNTS ALLOW DASHBOARD SAVES
+ALTER TABLE public.store_settings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "public_read_settings" ON public.store_settings;
+DROP POLICY IF EXISTS "public_all_settings" ON public.store_settings;
+CREATE POLICY "public_all_settings" ON public.store_settings FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_read_products" ON public.products;
+DROP POLICY IF EXISTS "public_all_products" ON public.products;
+CREATE POLICY "public_all_products" ON public.products FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_read_collections" ON public.collections;
+DROP POLICY IF EXISTS "public_all_collections" ON public.collections;
+CREATE POLICY "public_all_collections" ON public.collections FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_read_journal" ON public.journal_articles;
+DROP POLICY IF EXISTS "public_all_journal" ON public.journal_articles;
+CREATE POLICY "public_all_journal" ON public.journal_articles FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "public_all_discounts" ON public.discounts;
+CREATE POLICY "public_all_discounts" ON public.discounts FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+-- 6. PERSIST INITIAL STRAVA MEDIA CONFIG TO STORE_SETTINGS IF NOT ALREADY PRESENT
 INSERT INTO public.store_settings (id, data, updated_at) VALUES (
   'strava_media',
   '{
@@ -117,9 +138,7 @@ INSERT INTO public.store_settings (id, data, updated_at) VALUES (
     ]
   }'::jsonb,
   NOW()
-) ON CONFLICT (id) DO UPDATE SET
-  data = EXCLUDED.data,
-  updated_at = NOW();
+) ON CONFLICT (id) DO NOTHING;
 
 -- 7. UPDATE PRODUCT SPECIFICATIONS (5.7x9.4 cm Batch 2)
 UPDATE public.products 

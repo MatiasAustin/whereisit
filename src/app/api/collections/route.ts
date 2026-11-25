@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getCollections, updateCollection } from '@/lib/storage';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET() {
   try {
     const collections = await getCollections();
     return NextResponse.json({ success: true, data: collections });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch collections' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to fetch collections' }, { status: 500 });
   }
 }
 
@@ -22,7 +25,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Collection not found' }, { status: 404 });
     }
     return NextResponse.json({ success: true, data: updated });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to update collection' }, { status: 500 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update collection' }, { status: 500 });
   }
 }

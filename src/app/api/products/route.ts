@@ -74,8 +74,8 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json({ success: true, data: newProduct }, { status: 201, headers: NO_CACHE_HEADERS });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to create product' }, { status: 500, headers: NO_CACHE_HEADERS });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to create product' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -88,7 +88,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: true, message: `${res.purgedCount} produk placeholder lama berhasil dihapus`, data: res }, { headers: NO_CACHE_HEADERS });
     }
     return NextResponse.json({ success: false, error: 'Aksi tidak dikenal' }, { status: 400, headers: NO_CACHE_HEADERS });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Gagal menjalankan pembersihan' }, { status: 500, headers: NO_CACHE_HEADERS });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Gagal menjalankan pembersihan' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }

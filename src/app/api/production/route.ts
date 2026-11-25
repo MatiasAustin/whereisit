@@ -14,6 +14,9 @@ import { generateOrderId } from '@/lib/mayar';
 import { cookies } from 'next/headers';
 import { StravaOrderStatus, StravaPreOrder } from '@/types';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 async function checkAdminAuth() {
   const cookieStore = await cookies();
   const session = cookieStore.get('whereisit_admin_session');
@@ -150,7 +153,7 @@ export async function POST(request: Request) {
         updatedAt: now,
       };
 
-      const saved = await createStravaOrder(newOrder);
+      const saved = await createStravaOrder(newOrder, true);
       return NextResponse.json({
         success: true,
         message: 'Pesanan berhasil ditambahkan ke antrian produksi!',

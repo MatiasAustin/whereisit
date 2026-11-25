@@ -43,8 +43,8 @@ export async function PUT(
     }
 
     return NextResponse.json({ success: true, data: updated }, { headers: NO_CACHE_HEADERS });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to update product' }, { status: 500, headers: NO_CACHE_HEADERS });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to update product' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -61,7 +61,7 @@ export async function DELETE(
     }
 
     return NextResponse.json({ success: true, message: 'Product deleted successfully' }, { headers: NO_CACHE_HEADERS });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Failed to delete product' }, { status: 500, headers: NO_CACHE_HEADERS });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete product' }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }

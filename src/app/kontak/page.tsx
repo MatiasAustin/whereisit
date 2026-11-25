@@ -36,7 +36,10 @@ export default function ContactPage() {
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
-    fetch('/api/settings')
+    fetch(`/api/settings?_t=${Date.now()}`, {
+      cache: 'no-store',
+      headers: { Pragma: 'no-cache', 'Cache-Control': 'no-cache' },
+    })
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.data) {
