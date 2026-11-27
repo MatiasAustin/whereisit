@@ -10,7 +10,7 @@ import {
 } from '@/lib/storage';
 import { PaymentGatewayId } from '@/types';
 
-export async function handleGatewayWebhook(
+async function handleGatewayWebhook(
   provider: PaymentGatewayId,
   request: Request,
   urlToken?: string
