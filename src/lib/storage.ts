@@ -23,7 +23,9 @@ import {
   StravaMediaConfig,
   StravaVariation,
   ProductionBatch,
-  InspoItem
+  InspoItem,
+  PaymentGatewaysConfig,
+  PaymentGatewayEnvironment
 } from '@/types';
 import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
 import { INITIAL_PRODUCTS } from './initialData';
@@ -62,6 +64,7 @@ const STRAVA_MEDIA_FILE = path.join(DATA_DIR, 'strava-media.json');
 const SUPABASE_CONFIG_FILE = path.join(DATA_DIR, 'supabase-config.json');
 const BATCHES_FILE = path.join(DATA_DIR, 'production-batches.json');
 const INSPO_FILE = path.join(DATA_DIR, 'inspo.json');
+const PAYMENT_GATEWAYS_FILE = path.join(DATA_DIR, 'payment-gateways.json');
 
 export interface SupabaseConfigData {
   url: string;
@@ -888,7 +891,12 @@ export async function createOrder(orderData: Omit<Order, 'id' | 'orderNumber' | 
   return newOrder;
 }
 
-export async function updateOrderStatus(id: string, status: Order['orderStatus'], paymentStatus?: Order['paymentStatus']): Promise<boolean> {
+export async function updateOrderStatus(
+  id: string,
+  status: Order['orderStatus'],
+  paymentStatus?: Order['paymentStatus'],
+  paymentDetails?: Order['paymentDetails']
+): Promise<boolean> {
   let updatedInSupabase = false;
   const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
@@ -904,6 +912,12 @@ export async function updateOrderStatus(id: string, status: Order['orderStatus']
   if (order) {
     order.orderStatus = status;
     if (paymentStatus) order.paymentStatus = paymentStatus;
+    if (paymentDetails) {
+      order.paymentDetails = {
+        ...(order.paymentDetails || {}),
+        ...paymentDetails,
+      };
+    }
     writeJsonFile(ORDERS_FILE, orders);
     return true;
   }
@@ -2961,6 +2975,181 @@ export async function deleteInspoItem(id: string): Promise<boolean> {
   if (filtered.length === list.length) return false;
   await persistInspoList(filtered);
   return true;
+}
+
+// ---------------- MULTI-PAYMENT GATEWAY CONFIGURATION ---------------- //
+
+export function getDefaultPaymentGatewaysConfig(): PaymentGatewaysConfig {
+  const envMayarKey =
+    process.env.MAYAR_API_KEY && process.env.MAYAR_API_KEY !== 'your_mayar_api_key_here'
+      ? process.env.MAYAR_API_KEY.trim()
+      : '';
+  const envMayarBase = process.env.MAYAR_API_BASE || '';
+  const isProdBase = envMayarBase.includes('api.mayar.id');
+  const envMayarEnv: PaymentGatewayEnvironment = isProdBase ? 'production' : 'sandbox';
+  const envMayarToken =
+    process.env.MAYAR_WEBHOOK_TOKEN && process.env.MAYAR_WEBHOOK_TOKEN !== 'your_mayar_webhook_token_here'
+      ? process.env.MAYAR_WEBHOOK_TOKEN.trim()
+      : 'whereisit-mayar-secret';
+
+  return {
+    activeGateway: 'mayar',
+    allowSandboxSimulationWhenUnconfigured: true,
+    gateways: {
+      mayar: {
+        enabled: true,
+        environment: envMayarEnv,
+        apiKey: envMayarKey,
+        apiBaseUrl:
+          envMayarBase ||
+          (envMayarEnv === 'production' ? 'https://api.mayar.id/hl/v1' : 'https://api.mayar.io/hl/v1'),
+        webhookToken: envMayarToken,
+        paymentMode: 'invoice',
+        expiryHours: 24,
+      },
+      clicky: {
+        enabled: true,
+        jabodetabekFee: 16000,
+        luarJabodetabekFee: 20000,
+      },
+      midtrans: {
+        enabled: false,
+        environment: 'sandbox',
+        serverKey: process.env.MIDTRANS_SERVER_KEY || '',
+        clientKey: process.env.MIDTRANS_CLIENT_KEY || '',
+        merchantId: process.env.MIDTRANS_MERCHANT_ID || '',
+      },
+      xendit: {
+        enabled: false,
+        environment: 'sandbox',
+        secretKey: process.env.XENDIT_SECRET_KEY || '',
+        callbackToken: process.env.XENDIT_CALLBACK_TOKEN || '',
+      },
+      tripay: {
+        enabled: false,
+        environment: 'sandbox',
+        apiKey: process.env.TRIPAY_API_KEY || '',
+        privateKey: process.env.TRIPAY_PRIVATE_KEY || '',
+        merchantCode: process.env.TRIPAY_MERCHANT_CODE || '',
+        defaultChannel: 'QRIS',
+      },
+      doku: {
+        enabled: false,
+        environment: 'sandbox',
+        clientId: process.env.DOKU_CLIENT_ID || '',
+        secretKey: process.env.DOKU_SECRET_KEY || '',
+      },
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function mergePaymentGatewaysConfig(
+  defaults: PaymentGatewaysConfig,
+  stored?: Partial<PaymentGatewaysConfig> | null
+): PaymentGatewaysConfig {
+  if (!stored) return defaults;
+  return {
+    activeGateway: stored.activeGateway || defaults.activeGateway,
+    allowSandboxSimulationWhenUnconfigured:
+      stored.allowSandboxSimulationWhenUnconfigured !== undefined
+        ? Boolean(stored.allowSandboxSimulationWhenUnconfigured)
+        : defaults.allowSandboxSimulationWhenUnconfigured,
+    gateways: {
+      mayar: {
+        ...defaults.gateways.mayar,
+        ...(stored.gateways?.mayar || {}),
+        apiKey: stored.gateways?.mayar?.apiKey || defaults.gateways.mayar.apiKey,
+        webhookToken: stored.gateways?.mayar?.webhookToken || defaults.gateways.mayar.webhookToken,
+      },
+      clicky: {
+        ...defaults.gateways.clicky,
+        ...(stored.gateways?.clicky || {}),
+      },
+      midtrans: {
+        ...defaults.gateways.midtrans,
+        ...(stored.gateways?.midtrans || {}),
+        serverKey: stored.gateways?.midtrans?.serverKey || defaults.gateways.midtrans.serverKey,
+        clientKey: stored.gateways?.midtrans?.clientKey || defaults.gateways.midtrans.clientKey,
+      },
+      xendit: {
+        ...defaults.gateways.xendit,
+        ...(stored.gateways?.xendit || {}),
+        secretKey: stored.gateways?.xendit?.secretKey || defaults.gateways.xendit.secretKey,
+        callbackToken: stored.gateways?.xendit?.callbackToken || defaults.gateways.xendit.callbackToken,
+      },
+      tripay: {
+        ...defaults.gateways.tripay,
+        ...(stored.gateways?.tripay || {}),
+        apiKey: stored.gateways?.tripay?.apiKey || defaults.gateways.tripay.apiKey,
+        privateKey: stored.gateways?.tripay?.privateKey || defaults.gateways.tripay.privateKey,
+      },
+      doku: {
+        ...defaults.gateways.doku,
+        ...(stored.gateways?.doku || {}),
+        clientId: stored.gateways?.doku?.clientId || defaults.gateways.doku.clientId,
+        secretKey: stored.gateways?.doku?.secretKey || defaults.gateways.doku.secretKey,
+      },
+    },
+    updatedAt: stored.updatedAt || defaults.updatedAt,
+  };
+}
+
+export async function getPaymentGatewaysConfig(): Promise<PaymentGatewaysConfig> {
+  const defaults = getDefaultPaymentGatewaysConfig();
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('store_settings')
+        .select('data')
+        .eq('id', 'payment_gateways')
+        .single();
+      if (!error && data?.data) {
+        const merged = mergePaymentGatewaysConfig(defaults, data.data as Partial<PaymentGatewaysConfig>);
+        writeJsonFile(PAYMENT_GATEWAYS_FILE, merged);
+        return merged;
+      }
+    } catch {}
+  }
+
+  const local = readJsonFile<Partial<PaymentGatewaysConfig>>(PAYMENT_GATEWAYS_FILE, defaults);
+  return mergePaymentGatewaysConfig(defaults, local);
+}
+
+export async function savePaymentGatewaysConfig(
+  updates: Partial<PaymentGatewaysConfig>
+): Promise<PaymentGatewaysConfig> {
+  const current = await getPaymentGatewaysConfig();
+  const merged = mergePaymentGatewaysConfig(current, {
+    ...updates,
+    gateways: {
+      mayar: { ...current.gateways.mayar, ...(updates.gateways?.mayar || {}) },
+      clicky: { ...current.gateways.clicky, ...(updates.gateways?.clicky || {}) },
+      midtrans: { ...current.gateways.midtrans, ...(updates.gateways?.midtrans || {}) },
+      xendit: { ...current.gateways.xendit, ...(updates.gateways?.xendit || {}) },
+      tripay: { ...current.gateways.tripay, ...(updates.gateways?.tripay || {}) },
+      doku: { ...current.gateways.doku, ...(updates.gateways?.doku || {}) },
+    },
+    updatedAt: new Date().toISOString(),
+  });
+
+  writeJsonFile(PAYMENT_GATEWAYS_FILE, merged);
+
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    try {
+      await supabase.from('store_settings').upsert({
+        id: 'payment_gateways',
+        data: merged,
+        updated_at: merged.updatedAt,
+      });
+    } catch (err) {
+      console.error('Failed to persist payment_gateways to Supabase:', err);
+    }
+  }
+
+  return merged;
 }
 
 

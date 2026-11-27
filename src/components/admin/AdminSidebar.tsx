@@ -4,21 +4,20 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Logo from '@/components/brand/Logo';
 import { usePathname } from 'next/navigation';
-import { 
-  LayoutDashboard, 
-  ShoppingBag, 
-  Package, 
-  Users, 
-  FileText, 
-  Settings, 
-  BarChart3, 
-  Megaphone, 
-  Sparkles, 
-  ChevronDown, 
+import {
+  LayoutDashboard,
+  ShoppingBag,
+  Package,
+  Users,
+  FileText,
+  Settings,
+  BarChart3,
+  Megaphone,
+  ChevronDown,
   ExternalLink,
   Layers,
   Lightbulb,
-  X
+  X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/authContext';
@@ -26,7 +25,6 @@ import { useAuth } from '@/lib/authContext';
 interface NavSubItem {
   name: string;
   href: string;
-  badge?: number | string;
 }
 
 interface NavItem {
@@ -46,11 +44,10 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
   const { logout } = useAuth();
 
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    'Sales': true,
-    'Products': true,
-    'Content & CMS': true,
-    'Marketing': false,
-    'Settings': false,
+    Penjualan: true,
+    Produk: true,
+    Konten: true,
+    Pengaturan: true,
   });
 
   const toggleSection = (name: string) => {
@@ -68,64 +65,55 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
   }, []);
 
   const navItems: NavItem[] = [
-    { name: 'Overview', href: '/admin', icon: LayoutDashboard },
-    { name: 'Production', href: '/admin/production', icon: Layers },
+    { name: 'Ringkasan', href: '/admin', icon: LayoutDashboard },
+    { name: 'Produksi & Batch', href: '/admin/production', icon: Layers },
     {
-      name: 'Sales',
+      name: 'Penjualan',
       icon: ShoppingBag,
       subItems: [
-        { name: 'Orders', href: '/admin/orders' },
-        { name: 'Draft Orders', href: '/admin/orders/draft' },
+        { name: 'Pesanan & PO Strava', href: '/admin/orders' },
+        { name: 'Draft Order', href: '/admin/orders/draft' },
       ],
     },
     {
-      name: 'Products',
+      name: 'Produk',
       icon: Package,
       subItems: [
-        { name: 'All Products', href: '/admin/products' },
-        { name: 'Varian Pre-Order Strava', href: '/admin/content/keychain-media' },
-        { name: 'Collections', href: '/admin/products/collections' },
-        { name: 'Inventory & Stock', href: '/admin/products/inventory' },
-        { name: 'Product Reviews', href: '/admin/products/reviews' },
+        { name: 'Kelola Produk', href: '/admin/products' },
+        { name: 'Varian & Media Strava', href: '/admin/content/keychain-media' },
+        { name: 'Stok & Inventori', href: '/admin/products/inventory' },
+        { name: 'Koleksi', href: '/admin/products/collections' },
+        { name: 'Ulasan', href: '/admin/products/reviews' },
       ],
     },
-    { name: 'Customers', href: '/admin/customers', icon: Users },
-    { name: 'INSPO', href: '/admin/inspo', icon: Lightbulb },
+    { name: 'Pelanggan', href: '/admin/customers', icon: Users },
+    { name: 'INSPO Board', href: '/admin/inspo', icon: Lightbulb },
     {
-      name: 'Marketing',
-      icon: Megaphone,
-      subItems: [
-        { name: 'Discounts & Codes', href: '/admin/marketing/discounts' },
-        { name: 'Email Subscribers', href: '/admin/marketing/email' },
-      ],
-    },
-    {
-      name: 'Content & CMS',
+      name: 'Konten',
       icon: FileText,
       subItems: [
-        { name: 'Keychain Media & Video', href: '/admin/content/keychain-media' },
-        { name: 'Homepage Editor', href: '/admin/content/homepage' },
-        { name: 'Announcements', href: '/admin/content/announcements' },
+        { name: 'Editor Beranda', href: '/admin/content/homepage' },
+        { name: 'Pengumuman', href: '/admin/content/announcements' },
+        { name: 'Diskon & Promo', href: '/admin/marketing/discounts' },
       ],
     },
-    { name: 'Analytics', href: '/admin/analytics', icon: BarChart3 },
+    { name: 'Analitik', href: '/admin/analytics', icon: BarChart3 },
     {
-      name: 'Settings',
+      name: 'Pengaturan',
       icon: Settings,
       subItems: [
-        { name: 'Store Profile', href: '/admin/settings/store' },
-        { name: 'Supabase Database', href: '/admin/settings/database' },
-        { name: 'Shipping & Couriers', href: '/admin/settings/shipping' },
-        { name: 'Payments & Settlement', href: '/admin/settings/payments' },
+        { name: 'Payment Gateways', href: '/admin/settings/payments' },
+        { name: 'Profil Toko', href: '/admin/settings/store' },
+        { name: 'Kurir & Ongkir', href: '/admin/settings/shipping' },
+        { name: 'Database Supabase', href: '/admin/settings/database' },
       ],
     },
   ];
 
   return (
     <>
-      {/* Mobile Backdrop */}
       {isOpen && (
-        <div 
+        <div
           onClick={onClose}
           className="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 lg:hidden"
           aria-hidden="true"
@@ -134,27 +122,21 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
 
       <aside
         className={cn(
-          "w-64 bg-[#14191F] text-[#8E9FAA] h-screen flex flex-col z-50 transition-transform duration-200 select-none shrink-0 overflow-y-auto no-scrollbar",
-          "fixed inset-y-0 left-0 lg:sticky lg:top-0 lg:translate-x-0 border-r border-[#232D37]",
-          isOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full lg:translate-x-0"
+          'w-64 bg-[#14191F] text-[#8E9FAA] h-screen flex flex-col z-50 transition-transform duration-200 select-none shrink-0 overflow-y-auto no-scrollbar',
+          'fixed inset-y-0 left-0 lg:sticky lg:top-0 lg:translate-x-0 border-r border-[#232D37]',
+          isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'
         )}
       >
         {/* Brand Header */}
         <div className="p-6 border-b border-[#232D37] flex items-center justify-between">
-          <div>
-            <Logo customLogoUrl={logoUrl} variant="full" theme="dark" size="sm" href="/admin" />
-            <div className="flex items-center gap-1.5 mt-1 ml-9">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              <p className="text-[10px] text-[#6C7E8E] uppercase tracking-widest font-semibold font-mono">Studio Admin</p>
-            </div>
-          </div>
+          <Logo customLogoUrl={logoUrl} variant="full" theme="dark" size="sm" href="/admin" />
 
           <div className="flex items-center gap-1">
             <Link
               href="/"
               target="_blank"
-              className="p-1.5 rounded-lg text-[#6C7E8E] hover:text-white hover:bg-[#1E2630] transition-colors"
-              title="Open Live Website"
+              className="p-2 rounded-xl text-[#8E9FAA] hover:text-white hover:bg-[#1E2630] transition-colors"
+              title="Buka Website"
             >
               <ExternalLink className="w-4 h-4" />
             </Link>
@@ -162,8 +144,7 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="lg:hidden p-1.5 rounded-lg text-[#6C7E8E] hover:text-white hover:bg-[#1E2630] transition-colors"
-                title="Close sidebar"
+                className="lg:hidden p-2 rounded-xl text-[#8E9FAA] hover:text-white hover:bg-[#1E2630] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -172,33 +153,46 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
         </div>
 
         {/* Navigation Tree */}
-        <nav className="flex-1 px-3 py-4 space-y-1">
+        <nav className="flex-1 px-3.5 py-5 space-y-1.5">
           {navItems.map((item) => {
-            const isActive = item.href === pathname || (item.subItems && item.subItems.some((sub) => pathname === sub.href || pathname.startsWith(sub.href)));
+            const isActive =
+              item.href === pathname ||
+              (item.subItems &&
+                item.subItems.some((sub) => pathname === sub.href || pathname.startsWith(sub.href)));
 
             if (item.subItems) {
               const isOpenSec = openSections[item.name];
               return (
-                <div key={item.name} className="mb-1">
+                <div key={item.name} className="space-y-1">
                   <button
                     type="button"
                     onClick={() => toggleSection(item.name)}
                     className={cn(
-                      'w-full flex items-center justify-between px-3 py-2 text-xs font-semibold rounded-xl transition-all',
+                      'w-full flex items-center justify-between px-3.5 py-2.5 text-sm font-medium rounded-xl transition-all',
                       isActive
                         ? 'text-white bg-[#1E2630]'
                         : 'text-[#8E9FAA] hover:text-white hover:bg-[#1A222A]'
                     )}
                   >
-                    <div className="flex items-center gap-2.5">
-                      <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-[#8BA1B4]' : 'text-[#6C7E8E]')} />
+                    <div className="flex items-center gap-3">
+                      <item.icon
+                        className={cn(
+                          'h-4 w-4 shrink-0',
+                          isActive ? 'text-[#8BA1B4]' : 'text-[#6C7E8E]'
+                        )}
+                      />
                       <span>{item.name}</span>
                     </div>
-                    <ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-200 text-[#6C7E8E]', isOpenSec ? 'rotate-180' : '')} />
+                    <ChevronDown
+                      className={cn(
+                        'h-4 w-4 transition-transform duration-200 text-[#6C7E8E]',
+                        isOpenSec ? 'rotate-180' : ''
+                      )}
+                    />
                   </button>
 
                   {isOpenSec && (
-                    <div className="mt-1 space-y-0.5 pl-8 pr-1">
+                    <div className="space-y-1 pl-9 pr-1 py-0.5">
                       {item.subItems.map((subItem) => {
                         const isSubActive = pathname === subItem.href;
                         return (
@@ -207,18 +201,13 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
                             href={subItem.href}
                             onClick={() => onClose?.()}
                             className={cn(
-                              'flex items-center justify-between px-3 py-1.5 text-xs font-medium rounded-lg transition-colors',
+                              'block px-3.5 py-2 text-xs font-medium rounded-xl transition-colors whitespace-nowrap',
                               isSubActive
-                                ? 'bg-[#5C7489] text-white shadow-sm font-semibold'
-                                : 'text-[#7A8B99] hover:text-white hover:bg-[#1E2630]'
+                                ? 'bg-[#5C7489] text-white font-semibold'
+                                : 'text-[#8E9FAA] hover:text-white hover:bg-[#1E2630]'
                             )}
                           >
-                            <span>{subItem.name}</span>
-                            {subItem.badge && (
-                              <span className="text-[10px] bg-[#14191F] text-[#8BA1B4] px-1.5 py-0.2 rounded-full font-bold">
-                                {subItem.badge}
-                              </span>
-                            )}
+                            {subItem.name}
                           </Link>
                         );
                       })}
@@ -234,38 +223,32 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
                 href={item.href!}
                 onClick={() => onClose?.()}
                 className={cn(
-                  'flex items-center gap-2.5 px-3 py-2 text-xs font-semibold rounded-xl transition-all mb-1',
+                  'flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl transition-all',
                   isActive
-                    ? 'bg-[#5C7489] text-white shadow-sm font-semibold'
+                    ? 'bg-[#5C7489] text-white font-semibold'
                     : 'text-[#8E9FAA] hover:text-white hover:bg-[#1A222A]'
                 )}
               >
-                <item.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-white' : 'text-[#6C7E8E]')} />
+                <item.icon
+                  className={cn('h-4 w-4 shrink-0', isActive ? 'text-white' : 'text-[#6C7E8E]')}
+                />
                 <span>{item.name}</span>
               </Link>
             );
           })}
         </nav>
 
-        {/* Footer / Logout */}
+        {/* Footer */}
         <div className="p-4 border-t border-[#232D37] flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-[#5C7489] text-white flex items-center justify-center font-bold text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-[#5C7489] text-white flex items-center justify-center font-bold text-xs shrink-0">
               W
             </div>
-            <div className="overflow-hidden">
-              <p className="text-white font-semibold truncate leading-tight">Studio Master</p>
-              <p className="text-[10px] text-[#6C7E8E] truncate">whereisit26@gmail.com</p>
+            <div className="min-w-0">
+              <p className="text-white font-semibold truncate">Admin Studio</p>
+              <p className="text-[11px] text-[#6C7E8E] truncate">whereisit26@gmail.com</p>
             </div>
           </div>
-
-          <button
-            onClick={() => logout()}
-            className="p-1.5 rounded-lg text-[#6C7E8E] hover:text-red-400 hover:bg-[#1E2630] transition-colors"
-            title="Log out"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
         </div>
       </aside>
     </>

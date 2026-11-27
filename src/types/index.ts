@@ -95,8 +95,19 @@ export interface Order {
   total: number;
   shippingCarrier: string;
   paymentMethod: string;
-  paymentStatus: 'PENDING' | 'PAID' | 'VERIFIED';
+  paymentStatus: 'PENDING' | 'PAID' | 'VERIFIED' | 'FAILED' | 'EXPIRED';
   orderStatus: 'PENDING' | 'PROCESSING' | 'PRINTING' | 'SHIPPED' | 'DELIVERED';
+  paymentGateway?: PaymentGatewayId;
+  paymentDetails?: {
+    provider?: PaymentGatewayId;
+    invoiceId?: string;
+    paymentUrl?: string;
+    paidAt?: string;
+    transactionId?: string;
+    mayarTransactionId?: string;
+    channel?: string;
+    environment?: PaymentGatewayEnvironment;
+  };
   createdAt: string;
 }
 
@@ -348,7 +359,9 @@ export interface StravaCustomData {
   routeColor?: string;
 }
 
-export type PaymentProvider = 'clicky' | 'mayar';
+export type PaymentProvider = 'clicky' | 'mayar' | 'midtrans' | 'xendit' | 'tripay' | 'doku';
+export type PaymentGatewayId = PaymentProvider;
+export type PaymentGatewayEnvironment = 'sandbox' | 'production';
 
 export interface StravaPreOrder {
   id: string; // WSI-YYYYMMDD-XXXX
@@ -389,6 +402,9 @@ export interface StravaPreOrder {
   paymentVerifiedAt?: string | null;
   clickyFee?: number | null;
   paymentDetails?: {
+    provider?: PaymentGatewayId;
+    environment?: PaymentGatewayEnvironment;
+    transactionId?: string;
     invoiceId?: string;
     invoiceNo?: string;
     paymentUrl?: string;
@@ -497,5 +513,69 @@ export interface InspoItem {
   createdAt: string;
   updatedAt: string;
 }
+
+// ---------------- MULTI-PAYMENT GATEWAY TYPES ---------------- //
+
+export interface MayarGatewayConfig {
+  enabled: boolean;
+  environment: PaymentGatewayEnvironment;
+  apiKey: string;
+  apiBaseUrl?: string;
+  webhookToken: string;
+  paymentMode: 'invoice' | 'single_payment';
+  expiryHours: number;
+}
+
+export interface ClickyGatewayConfig {
+  enabled: boolean;
+  jabodetabekFee: number;
+  luarJabodetabekFee: number;
+}
+
+export interface MidtransGatewayConfig {
+  enabled: boolean;
+  environment: PaymentGatewayEnvironment;
+  serverKey: string;
+  clientKey: string;
+  merchantId?: string;
+}
+
+export interface XenditGatewayConfig {
+  enabled: boolean;
+  environment: PaymentGatewayEnvironment;
+  secretKey: string;
+  callbackToken: string;
+}
+
+export interface TripayGatewayConfig {
+  enabled: boolean;
+  environment: PaymentGatewayEnvironment;
+  apiKey: string;
+  privateKey: string;
+  merchantCode: string;
+  defaultChannel?: string;
+}
+
+export interface DokuGatewayConfig {
+  enabled: boolean;
+  environment: PaymentGatewayEnvironment;
+  clientId: string;
+  secretKey: string;
+}
+
+export interface PaymentGatewaysConfig {
+  activeGateway: PaymentGatewayId;
+  allowSandboxSimulationWhenUnconfigured: boolean;
+  gateways: {
+    mayar: MayarGatewayConfig;
+    clicky: ClickyGatewayConfig;
+    midtrans: MidtransGatewayConfig;
+    xendit: XenditGatewayConfig;
+    tripay: TripayGatewayConfig;
+    doku: DokuGatewayConfig;
+  };
+  updatedAt?: string;
+}
+
 
 

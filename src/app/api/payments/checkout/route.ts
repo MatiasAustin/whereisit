@@ -1,0 +1,355 @@
+import { NextResponse } from 'next/server';
+import { generateOrderId } from '@/lib/mayar';
+import { createPaymentCheckout, PAYMENT_GATEWAY_CATALOG } from '@/lib/paymentGateway';
+import { CLICKY_SHIPPING_RATES, ClickyShippingRegion, normalizeVariationId } from '@/lib/clicky';
+import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
+import {
+  createStravaOrder,
+  getStravaOrderById,
+  getStravaVariations,
+  createOrder,
+  getOrderById,
+  updateOrderStatus,
+  getPaymentGatewaysConfig,
+} from '@/lib/storage';
+import { PaymentGatewayId, StravaPreOrder } from '@/types';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+export async function GET() {
+  try {
+    const config = await getPaymentGatewaysConfig();
+    const activeMeta =
+      PAYMENT_GATEWAY_CATALOG.find((g) => g.id === config.activeGateway) ||
+      PAYMENT_GATEWAY_CATALOG[0];
+
+    return NextResponse.json({
+      success: true,
+      activeGateway: config.activeGateway,
+      gatewayName: activeMeta.name,
+      environment: (config.gateways as any)[config.activeGateway]?.environment || 'production',
+      supportedChannels: activeMeta.supportedChannels,
+      catalog: PAYMENT_GATEWAY_CATALOG.map((g) => ({
+        ...g,
+        enabled: Boolean((config.gateways as any)[g.id]?.enabled),
+        isActive: config.activeGateway === g.id,
+      })),
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || 'Gagal memuat info payment gateway' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const {
+      orderType = 'strava-preorder',
+      customer,
+      variationId,
+      shippingRegion,
+      existingOrderId,
+      items,
+      subtotal,
+      shippingFee: rawShippingFee,
+      shippingCarrier,
+      paymentMethod,
+      gateway,
+    } = body;
+
+    if (!customer?.fullName?.trim()) {
+      return NextResponse.json({ success: false, error: 'Nama lengkap wajib diisi' }, { status: 400 });
+    }
+    if (!customer?.phone?.trim() || customer.phone.replace(/\D/g, '').length < 8) {
+      return NextResponse.json(
+        { success: false, error: 'Nomor WhatsApp / HP wajib diisi dengan benar' },
+        { status: 400 }
+      );
+    }
+    if (!customer?.address?.trim()) {
+      return NextResponse.json(
+        { success: false, error: 'Alamat pengiriman wajib diisi' },
+        { status: 400 }
+      );
+    }
+
+    const gwConfig = await getPaymentGatewaysConfig();
+    const selectedGateway: PaymentGatewayId = gateway || gwConfig.activeGateway || 'mayar';
+    const gwMeta =
+      PAYMENT_GATEWAY_CATALOG.find((g) => g.id === selectedGateway) || PAYMENT_GATEWAY_CATALOG[0];
+    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://whereisit-coral.vercel.app';
+    const cleanEmail =
+      customer?.email?.trim() && customer.email.includes('@')
+        ? customer.email.trim()
+        : `${customer.phone.replace(/\D/g, '')}@whereisit.studio`;
+
+    // =========================================================================
+    // FLOW A: REGULAR STORE CART ORDER
+    // =========================================================================
+    if (orderType === 'store-order') {
+      if (!Array.isArray(items) || items.length === 0) {
+        return NextResponse.json(
+          { success: false, error: 'Keranjang belanja kosong' },
+          { status: 400 }
+        );
+      }
+
+      const computedSubtotal =
+        Number(subtotal) ||
+        items.reduce((acc: number, item: any) => acc + Number(item.price) * Number(item.quantity || 1), 0);
+      const computedShipping = Number(rawShippingFee) || 0;
+      const total = computedSubtotal + computedShipping;
+
+      let order = existingOrderId ? await getOrderById(existingOrderId) : undefined;
+      if (!order) {
+        order = await createOrder({
+          customer: {
+            fullName: customer.fullName.trim(),
+            email: cleanEmail,
+            phone: customer.phone.trim(),
+            address: customer.address.trim(),
+            city: customer.city?.trim() || 'Jakarta',
+            postalCode: customer.postalCode?.trim() || '',
+            notes: customer.notes?.trim() || '',
+          },
+          items,
+          subtotal: computedSubtotal,
+          shippingFee: computedShipping,
+          total,
+          shippingCarrier: shippingCarrier || 'Ekspedisi Reguler',
+          paymentMethod: paymentMethod || gwMeta.name,
+          paymentStatus: 'PENDING',
+          orderStatus: 'PENDING',
+          paymentGateway: selectedGateway,
+        });
+      }
+
+      const redirectUrl = `${siteUrl}/track?orderId=${encodeURIComponent(order.orderNumber)}`;
+      const lineItems = items.map((item: any) => ({
+        id: item.productId,
+        name: item.productName || 'WhereIsIt 3D Object',
+        description: `${item.productName}${item.selectedColor ? ` (${item.selectedColor})` : ''}`,
+        quantity: Number(item.quantity) || 1,
+        price: Number(item.price),
+      }));
+
+      if (computedShipping > 0) {
+        lineItems.push({
+          id: 'SHIPPING',
+          name: `Ongkos Kirim (${shippingCarrier || 'Reguler'})`,
+          description: `Ongkos Kirim (${shippingCarrier || 'Reguler'})`,
+          quantity: 1,
+          price: computedShipping,
+        });
+      }
+
+      const paymentRes = await createPaymentCheckout({
+        orderId: order.orderNumber,
+        orderType: 'store-order',
+        customer: {
+          name: order.customer.fullName,
+          email: order.customer.email,
+          phone: order.customer.phone,
+          address: order.customer.address,
+          city: order.customer.city,
+          postalCode: order.customer.postalCode,
+        },
+        items: lineItems,
+        amount: total,
+        description: `WhereIsIt Store Order #${order.orderNumber}`,
+        redirectUrl,
+        gateway: selectedGateway,
+      });
+
+      if (!paymentRes.success || !paymentRes.paymentUrl) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: paymentRes.error || `Gagal membuat link pembayaran ${gwMeta.name}.`,
+          },
+          { status: 502 }
+        );
+      }
+
+      await updateOrderStatus(order.id, 'PENDING', 'PENDING', {
+        provider: selectedGateway,
+        invoiceId: paymentRes.invoiceId,
+        transactionId: paymentRes.transactionId,
+        paymentUrl: paymentRes.paymentUrl,
+        environment: paymentRes.environment,
+      });
+
+      return NextResponse.json({
+        success: true,
+        orderId: order.orderNumber,
+        order,
+        provider: selectedGateway,
+        environment: paymentRes.environment,
+        invoiceId: paymentRes.invoiceId,
+        paymentUrl: paymentRes.paymentUrl,
+        isSandbox: paymentRes.isSandboxSimulation,
+      });
+    }
+
+    // =========================================================================
+    // FLOW B: STRAVA 3D KEYCHAIN PRE-ORDER (Batch 2 with Region & 3 Variations)
+    // =========================================================================
+    const variations = await getStravaVariations();
+    const normVarId = normalizeVariationId(variationId);
+    const variation =
+      variations.find(
+        (v) =>
+          v.id === variationId ||
+          v.name === variationId ||
+          normalizeVariationId(v.id) === normVarId
+      ) || variations[0];
+
+    const validRegion: ClickyShippingRegion =
+      shippingRegion === 'Luar Jabodetabek' ? 'Luar Jabodetabek' : 'Jabodetabek';
+    const shippingFee =
+      rawShippingFee !== undefined
+        ? Number(rawShippingFee)
+        : CLICKY_SHIPPING_RATES[validRegion] || 16000;
+
+    let orderId = existingOrderId;
+    let existingOrder: StravaPreOrder | undefined;
+
+    if (orderId) {
+      existingOrder = await getStravaOrderById(orderId);
+    }
+
+    if (!existingOrder) {
+      orderId = generateOrderId();
+    } else {
+      orderId = existingOrder.id;
+    }
+
+    const price = variation.price;
+    const total = price + shippingFee;
+    const redirectUrl = `${siteUrl}/preorder/keychain-strava/success?orderId=${encodeURIComponent(orderId)}`;
+
+    const newOrder: StravaPreOrder = {
+      id: orderId,
+      orderNumber: orderId,
+      productType: 'keychain-strava',
+      variationId: variation.id,
+      variationName: variation.name,
+      customer: {
+        fullName: customer.fullName.trim(),
+        email: cleanEmail,
+        phone: customer.phone.trim(),
+        address: customer.address.trim(),
+        city: customer.city?.trim() || validRegion,
+        postalCode: customer.postalCode?.trim() || '',
+        notes: customer.notes?.trim() || '',
+      },
+      price,
+      subtotal: price,
+      shippingFee,
+      shippingRegion: validRegion,
+      total,
+      status:
+        existingOrder?.status === 'Dibayar — Data Belum Lengkap'
+          ? existingOrder.status
+          : 'Menunggu Pembayaran',
+      paymentMethod: `${gwMeta.name} (QRIS, VA, E-Wallet, Kartu)`,
+      createdAt: existingOrder?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    await createStravaOrder(newOrder);
+
+    const checkoutItems = [
+      {
+        id: variation.id,
+        name: `${STRAVA_PRODUCT_CONFIG.shortName || STRAVA_PRODUCT_CONFIG.name} - ${variation.name}`,
+        description: `${STRAVA_PRODUCT_CONFIG.shortName || STRAVA_PRODUCT_CONFIG.name} (${variation.name})`,
+        quantity: 1,
+        price: variation.price,
+      },
+    ];
+
+    if (shippingFee > 0) {
+      checkoutItems.push({
+        id: 'SHIPPING',
+        name: `Ongkos Kirim (${validRegion})`,
+        description: `Ongkos Kirim (${validRegion})`,
+        quantity: 1,
+        price: shippingFee,
+      });
+    }
+
+    const paymentRes = await createPaymentCheckout({
+      orderId,
+      orderType: 'strava-preorder',
+      variationId: variation.id,
+      shippingRegion: validRegion,
+      customer: {
+        name: newOrder.customer.fullName,
+        email: newOrder.customer.email,
+        phone: newOrder.customer.phone,
+        address: newOrder.customer.address,
+        city: newOrder.customer.city,
+        postalCode: newOrder.customer.postalCode,
+      },
+      items: checkoutItems,
+      amount: total,
+      description: `Keychain Strava (${variation.name}) - Order #${orderId}`,
+      redirectUrl,
+      gateway: selectedGateway,
+    });
+
+    if (!paymentRes.success || !paymentRes.paymentUrl) {
+      console.error(`[Checkout ${selectedGateway}] Error:`, paymentRes.error);
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            paymentRes.error ||
+            `Gagal membuat invoice pembayaran ${gwMeta.name}. Silakan coba lagi.`,
+        },
+        { status: 502 }
+      );
+    }
+
+    newOrder.paymentDetails = {
+      provider: selectedGateway,
+      invoiceId: paymentRes.invoiceId,
+      transactionId: paymentRes.transactionId,
+      paymentUrl: paymentRes.paymentUrl,
+      environment: paymentRes.environment,
+      shippingRegion: validRegion,
+    };
+    await createStravaOrder(newOrder);
+
+    return NextResponse.json({
+      success: true,
+      orderId,
+      orderNumber: orderId,
+      provider: selectedGateway,
+      environment: paymentRes.environment,
+      invoiceId: paymentRes.invoiceId,
+      paymentUrl: paymentRes.paymentUrl,
+      price,
+      shippingFee,
+      shippingRegion: validRegion,
+      total,
+      variationId: variation.id,
+      variationName: variation.name,
+      isSandbox: paymentRes.isSandboxSimulation,
+    });
+  } catch (error: any) {
+    console.error('[Unified Checkout] Error:', error);
+    return NextResponse.json(
+      {
+        success: false,
+        error: error.message || 'Terjadi kesalahan saat memproses checkout.',
+      },
+      { status: 500 }
+    );
+  }
+}

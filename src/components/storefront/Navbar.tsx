@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Logo from '@/components/brand/Logo';
-import { Menu, X } from 'lucide-react';
+import { Menu, X, ArrowUpRight } from 'lucide-react';
 import { StoreSettings } from '@/types';
 
 interface NavbarProps {
@@ -14,147 +14,140 @@ export default function Navbar({ storeSettings }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 bg-[#F8F6F1]/90 backdrop-blur-md border-b border-[#ECE6DC]/80 transition-all duration-300">
-      {/* Top Announcement Bar */}
-      {storeSettings?.announcementActive && storeSettings?.announcementText && (
-        <div className="bg-[#14191F] text-[#D5E1E9] text-[11px] sm:text-xs py-2 px-4 text-center font-medium tracking-wide flex items-center justify-center gap-2 border-b border-[#24303C]">
-          <span>{storeSettings.announcementText}</span>
+    <header className="sticky top-0 z-40 bg-[#F8F6F1]/95 backdrop-blur-md border-b border-[#ECE6DC]">
+      {storeSettings?.announcementActive && (
+        <div className="bg-[#14191F] text-[#D5E1E9] text-xs py-2 px-4 text-center font-medium tracking-wide border-b border-[#24303C]">
+          <span className="line-clamp-1">
+            {storeSettings?.announcementText && storeSettings.announcementText.length <= 75
+              ? storeSettings.announcementText
+              : 'Pre-Order Keychain Strava Batch 2 dibuka • Mulai Rp119.000'}
+          </span>
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
-        {/* Official Brand Logo */}
-        <Logo customLogoUrl={storeSettings?.logoUrl} variant="full" size="md" showStudioTag />
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 h-20 flex items-center justify-between gap-6">
+        <div className="shrink-0">
+          <Logo customLogoUrl={storeSettings?.logoUrl} variant="full" size="sm" />
+        </div>
 
-        {/* Desktop Navigation Links */}
-        <nav aria-label="Navigasi Utama" className="hidden lg:flex items-center space-x-6 text-xs xl:text-sm font-medium text-[#4A5560]">
+        <nav
+          aria-label="Navigasi Utama"
+          className="hidden lg:flex items-center gap-8 text-sm font-medium text-[#556473]"
+        >
           <Link
             href="/preorder/keychain-strava"
-            className="flex items-center gap-1.5 font-bold text-[#14191F] hover:text-[#5C7489] transition-colors"
+            className="inline-flex items-center gap-2 font-semibold text-[#14191F] hover:text-[#5C7489] transition-colors whitespace-nowrap"
           >
-            <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#5C7489] text-white font-bold uppercase tracking-wider">
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-[#5C7489] text-white font-semibold tracking-wide">
               PO
             </span>
-            <span>Pre-Order Keychain</span>
+            <span>Keychain Strava</span>
           </Link>
 
           <Link
-            href="/strava-route-lamp"
-            className="hover:text-[#14191F] transition-colors hover:underline underline-offset-8 decoration-[#5C7489]"
+            href="/#lineup"
+            className="hover:text-[#14191F] transition-colors whitespace-nowrap"
           >
-            Strava Lamp (Coming Soon)
-          </Link>
-
-          <Link
-            href="/smart-cube"
-            className="hover:text-[#14191F] transition-colors hover:underline underline-offset-8 decoration-[#5C7489]"
-          >
-            Smart Cube (Coming Soon)
+            Segera Hadir
           </Link>
 
           <Link
             href="/track"
-            className="hover:text-[#14191F] transition-colors hover:underline underline-offset-8 decoration-[#5C7489]"
+            className="hover:text-[#14191F] transition-colors whitespace-nowrap"
           >
             Lacak Pesanan
           </Link>
 
           <Link
-            href="/#about"
-            className="hover:text-[#14191F] transition-colors hover:underline underline-offset-8 decoration-[#5C7489]"
-          >
-            Studio &amp; Philosophy
-          </Link>
-          <Link 
-            href="/faq" 
-            className="hover:text-[#14191F] transition-colors hover:underline underline-offset-8 decoration-[#5C7489]"
+            href="/faq"
+            className="hover:text-[#14191F] transition-colors whitespace-nowrap"
           >
             FAQ
           </Link>
-          <Link 
-            href="/kontak" 
-            className="hover:text-[#14191F] transition-colors hover:underline underline-offset-8 decoration-[#5C7489]"
+
+          <Link
+            href="/kontak"
+            className="hover:text-[#14191F] transition-colors whitespace-nowrap"
           >
             Kontak
           </Link>
         </nav>
 
-        {/* Right Action Icons */}
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center gap-3 shrink-0">
           <Link
             href="/preorder/keychain-strava"
-            className="hidden sm:inline-flex items-center justify-center min-h-[44px] px-5 py-2 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-bold transition-colors shadow-xs"
+            className="hidden sm:inline-flex items-center justify-center gap-1.5 h-11 px-6 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-sm font-semibold transition-all whitespace-nowrap shadow-xs"
           >
-            Pre-Order Sekarang
+            <span>Pre-Order</span>
+            <ArrowUpRight className="w-4 h-4" />
           </Link>
 
-          {/* Mobile Menu Button */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-expanded={mobileMenuOpen}
             aria-label="Toggle Menu Navigasi"
-            className="lg:hidden min-w-[44px] min-h-[44px] p-2 rounded-lg text-[#14191F] hover:bg-[#ECE6DC] transition-colors flex items-center justify-center"
+            className="lg:hidden w-11 h-11 rounded-xl text-[#14191F] hover:bg-[#ECE6DC] transition-colors flex items-center justify-center"
           >
-            {mobileMenuOpen ? <X className="w-6 h-6" aria-hidden="true" /> : <Menu className="w-6 h-6" aria-hidden="true" />}
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Menu Sheet */}
       {mobileMenuOpen && (
-        <nav aria-label="Menu Mobile" className="lg:hidden bg-[#F8F6F1] border-b border-[#ECE6DC] px-6 py-6 space-y-3">
-          <div className="flex flex-col space-y-1 font-medium text-base text-[#14191F]">
+        <nav
+          aria-label="Menu Mobile"
+          className="lg:hidden bg-[#F8F6F1] border-b border-[#ECE6DC] px-6 py-6"
+        >
+          <div className="flex flex-col space-y-2 text-sm font-medium text-[#14191F]">
             <Link
               href="/preorder/keychain-strava"
               onClick={() => setMobileMenuOpen(false)}
-              className="min-h-[44px] py-2 font-bold text-[#5C7489] flex items-center justify-between"
+              className="py-2.5 px-3 rounded-xl bg-white border border-[#ECE6DC] font-semibold text-[#14191F] flex items-center justify-between"
             >
-              <span>Pre-Order Keychain Strava</span>
-              <span className="px-2 py-0.5 rounded text-[10px] bg-[#5C7489] text-white">Pre-Order</span>
+              <span>Keychain Strava</span>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-[#5C7489] text-white font-semibold">
+                Pre-Order
+              </span>
             </Link>
             <Link
-              href="/strava-route-lamp"
+              href="/#lineup"
               onClick={() => setMobileMenuOpen(false)}
-              className="min-h-[44px] py-2 hover:text-[#5C7489] flex items-center justify-between"
+              className="py-2.5 px-3 rounded-xl hover:bg-[#ECE6DC]/50 transition-colors"
             >
-              <span>Strava Lamp (Coming Soon)</span>
-            </Link>
-            <Link
-              href="/smart-cube"
-              onClick={() => setMobileMenuOpen(false)}
-              className="min-h-[44px] py-2 hover:text-[#5C7489] flex items-center justify-between"
-            >
-              <span>Smart Cube (Coming Soon)</span>
+              Segera Hadir
             </Link>
             <Link
               href="/track"
               onClick={() => setMobileMenuOpen(false)}
-              className="min-h-[44px] py-2 hover:text-[#5C7489] flex items-center"
+              className="py-2.5 px-3 rounded-xl hover:bg-[#ECE6DC]/50 transition-colors"
             >
               Lacak Pesanan
             </Link>
             <Link
               href="/faq"
               onClick={() => setMobileMenuOpen(false)}
-              className="min-h-[44px] py-2 hover:text-[#5C7489] flex items-center"
+              className="py-2.5 px-3 rounded-xl hover:bg-[#ECE6DC]/50 transition-colors"
             >
-              FAQ &amp; Bantuan
+              FAQ
             </Link>
             <Link
               href="/kontak"
               onClick={() => setMobileMenuOpen(false)}
-              className="min-h-[44px] py-2 hover:text-[#5C7489] flex items-center"
+              className="py-2.5 px-3 rounded-xl hover:bg-[#ECE6DC]/50 transition-colors"
             >
-              Kontak Kami
+              Kontak
             </Link>
-            <Link
-              href="/#about"
-              onClick={() => setMobileMenuOpen(false)}
-              className="min-h-[44px] py-2 hover:text-[#5C7489] flex items-center"
-            >
-              Studio &amp; Philosophy
-            </Link>
+            <div className="pt-2">
+              <Link
+                href="/preorder/keychain-strava"
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-full h-11 rounded-full bg-[#14191F] text-white text-sm font-semibold flex items-center justify-center gap-1.5"
+              >
+                <span>Pre-Order Sekarang</span>
+                <ArrowUpRight className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
         </nav>
       )}

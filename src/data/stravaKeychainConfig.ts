@@ -1,29 +1,25 @@
 import { StravaVariation } from '@/types';
 
 export const STRAVA_PRODUCT_CONFIG = {
-  name: 'Keychain Custom Data Strava x Where Is It? 3D print Custom',
-  shortName: 'Keychain Custom Data Strava x Where Is It? 3D print Custom',
+  name: 'Keychain Custom Strava 3D',
+  shortName: 'Keychain Strava 3D',
   hook: 'Makin Kalcer dengan Keychain Rute Strava favoritmu!',
   badge: 'Pre-Order',
   priceRange: 'Rp119.000 – Rp220.000',
-  defaultLeadDays: 7, // 5-7 hari kerja sejak desain dikonfirmasi
+  defaultLeadDays: 7,
   preorderMaxDays: 10,
-  shippingPolicyText: 'Pre-order, dikirim dalam 10 hari',
+  shippingPolicyText: 'Dikirim dalam 10 hari',
 
-  // Official Studio Description
   descriptionId:
-    'Gantungan Kunci Rute Lari Custom 3D Print — Strava x whereisit? Makin Kalcer dengan Keychain Rute Strava favoritmu! gantungan kunci 3d print dari rute strava kamu sendiri — lengkap dengan peta rute, jarak, pace, dan waktu tempuh. cocok buat kenang-kenangan race, pb pertama, atau sekadar bukti kamu pernah lari sejauh itu.',
+    'Gantungan kunci 3D print custom dari rute Strava kamu. Dilengkapi peta rute timbul, jarak, pace, waktu tempuh, serta pilihan fungsi kartu tap E-Money atau Flazz.',
 
-  // Key Features from Product Source of Truth
   keyFeatures: [
-    'Rute 3D timbul (topografi 3D relief) dengan aksen garis rute oranye khas Strava',
-    'Branding resmi studio: "STRAVA X whereIsIt?"',
-    'Bisa difungsikan ganda sebagai kartu e-money pada varian e-money (jenis kartu e-money dikonfirmasi bersama admin saat review desain)',
-    'Plat data rute akurat: Peta rute + Jarak (KM) + Pace rata-rata + Waktu tempuh sesuai aktivitas Strava kamu',
-    'Termasuk 1x ring gantungan kunci stainless steel kokoh',
+    'Rute 3D timbul dengan aksen garis oranye khas Strava',
+    'Plat data akurat: Peta, Jarak (KM), Pace, dan Waktu tempuh',
+    'Pilihan varian Tanpa Kartu, E-Money, atau BCA Flazz aktif',
+    'Ukuran proporsional 5.7x9.4 cm dengan ring logam',
   ],
 
-  // Real Social Proof & Verified Store Metrics (No hardcoded stale dates or chat rates)
   sourceOfTruth: {
     studioRating: '5.0',
     threadsUrl: 'https://www.threads.com/@jaynrrrrr/post/Dfg443YFJQX',
@@ -38,8 +34,8 @@ export const STRAVA_PRODUCT_CONFIG = {
     threadsMain: '@whereisit.ofc',
     studioLocation: 'Kab. Karawang & Jakarta',
     viralProofNotes:
-      'Prototype e-money dibuat dan disempurnakan selama 3 hari setelah ada request dari audiens. Proof: tap di gate MRT Jakarta, lampu hijau, saldo muncul (contoh Rp48.500), dipakai di kereta dan diklip di celana. Contoh rute di video Blender: BDO ULTRA.',
-    topRequestedRaces: 'Bormar (Borobudur Marathon), JRF (Jakarta Running Festival), FM (Full Marathon)',
+      'Teruji tap di gate MRT Jakarta (indikator hijau & saldo muncul) serta praktis dibawa harian.',
+    topRequestedRaces: 'Borobudur Marathon, Jakarta Running Festival, Full Marathon',
   },
 
   // 3 Confirmed Variations: Tanpa Kartu, Emoney & Flazz (Batch 2)
@@ -50,14 +46,12 @@ export const STRAVA_PRODUCT_CONFIG = {
       price: 119000,
       image: '/images/strava-keychain/keychain-04.jpg',
       badge: 'Tanpa Kartu',
-      shortDesc: 'Gantungan kunci 3D print timbul rute lari personal ukuran 5.7x9.4 cm tanpa fungsi kartu tap.',
+      shortDesc: 'Keychain rute Strava 3D ukuran 5.7x9.4 cm tanpa chip kartu tap.',
       features: [
-        '1x gantungan kunci 3D print rute lari custom (5.7x9.4 cm)',
-        'Rute 3D timbul (topografi) dengan garis rute oranye khas Strava',
-        'Branding resmi "STRAVA X whereIsIt?"',
-        'Peta rute + jarak + pace + waktu sesuai data Strava kamu',
+        'Cetak 3D rute lari custom (5.7x9.4 cm)',
+        'Peta rute, jarak, pace, & waktu tempuh',
+        'Garis rute timbul oranye khas Strava',
         'Termasuk ring gantungan kunci',
-        'Non-kartu / khusus kenang-kenangan rute visual',
       ],
       includesEmoney: false,
     },
@@ -66,322 +60,294 @@ export const STRAVA_PRODUCT_CONFIG = {
       name: '5.7x9.4 cm Emoney',
       price: 180000,
       image: '/images/strava-keychain/keychain-05.jpg',
-      badge: 'Varian 2 (E-Money)',
+      badge: 'Populer',
       isPopular: true,
-      shortDesc: 'Gantungan kunci 3D print rute Strava ukuran 5.7x9.4 cm termasuk fungsi e-money aktif.',
+      shortDesc: 'Keychain rute Strava 3D ukuran 5.7x9.4 cm dengan chip E-Money aktif.',
       features: [
-        '1x gantungan kunci 3D print rute lari custom (5.7x9.4 cm)',
-        'Termasuk e-money terintegrasi di dalam bodi',
-        'Rute 3D timbul (topografi) dengan garis rute oranye khas Strava',
-        'Peta rute + jarak + pace + waktu sesuai data Strava kamu',
+        'Cetak 3D rute lari custom (5.7x9.4 cm)',
+        'Chip E-Money terintegrasi & siap tap',
+        'Peta rute, jarak, pace, & waktu tempuh',
         'Termasuk ring gantungan kunci',
-        'Jenis kartu e-money dikonfirmasi bersama admin saat review desain',
       ],
       includesEmoney: true,
-      emoneyNote: 'Jenis kartu e-money dikonfirmasi bersama admin saat review desain.',
+      emoneyNote: 'Detail desain dikonfirmasi via WhatsApp sebelum cetak.',
     },
     {
       id: 'var-flazz',
       name: '5.7x9.4 cm Flazz',
       price: 220000,
       image: '/images/strava-keychain/keychain-06.jpg',
-      badge: 'Varian 3 (Flazz)',
-      shortDesc: 'Gantungan kunci 3D print rute Strava ukuran 5.7x9.4 cm varian Flazz.',
+      badge: 'Varian Flazz',
+      shortDesc: 'Keychain rute Strava 3D ukuran 5.7x9.4 cm dengan chip BCA Flazz aktif.',
       features: [
-        '1x gantungan kunci 3D print rute lari custom (5.7x9.4 cm)',
-        'Varian 5.7x9.4 cm Flazz resmi WhereIsIt Studio',
-        'Rute 3D timbul (topografi) dengan garis rute oranye khas Strava',
-        'Peta rute + jarak + pace + waktu sesuai data Strava kamu',
+        'Cetak 3D rute lari custom (5.7x9.4 cm)',
+        'Chip BCA Flazz terintegrasi & siap tap',
+        'Peta rute, jarak, pace, & waktu tempuh',
         'Termasuk ring gantungan kunci',
-        'Jenis kartu e-money dikonfirmasi bersama admin saat review desain',
       ],
       includesEmoney: true,
-      emoneyNote: 'Jenis kartu e-money dikonfirmasi bersama admin saat review desain.',
+      emoneyNote: 'Detail desain dikonfirmasi via WhatsApp sebelum cetak.',
     },
   ] as StravaVariation[],
 
-  // 3 Unique High-Res Product Photos (keychain-04, -05, -06) + 3 Video Proof Slots
   gallery: [
     {
       id: 'img-4',
       type: 'image' as const,
-      title: 'Detail 3D Print Rute Lari & Data Strava (5.7x9.4 cm)',
-      caption: 'Gantungan kunci 3D print timbul di depan mesin cetak 3D dengan garis rute oranye, branding STRAVA X whereIsIt?, serta data jarak, pace, dan waktu.',
+      title: 'Detail 3D Rute & Statistik',
+      caption: 'Rute timbul presisi dengan jarak, pace, dan waktu tempuh.',
       src: '/images/strava-keychain/keychain-04.jpg',
       aspectRatio: '1/1',
-      badge: 'Foto Produk 1',
+      badge: 'Detail 3D',
     },
     {
       id: 'img-5',
       type: 'image' as const,
-      title: 'Everyday Carry: Diklip di Celana',
-      caption: 'Tampilan gantungan kunci saat dikaitkan di celana untuk aktivitas harian dan perjalanan komuter.',
+      title: 'Praktis Dikaitkan',
+      caption: 'Ringkas dibawa untuk lari maupun komuter harian.',
       src: '/images/strava-keychain/keychain-05.jpg',
       aspectRatio: '1/1',
-      badge: 'Foto Produk 2',
+      badge: 'Everyday Carry',
     },
     {
       id: 'img-6',
       type: 'image' as const,
-      title: 'Siap Tap di Stasiun MRT',
-      caption: 'Dua gantungan kunci rute Strava x WhereIsIt? di tangga stasiun MRT, siap digunakan sebagai kenang-kenangan race sekaligus kartu tap harian.',
+      title: 'Siap Tap di Stasiun',
+      caption: 'Berfungsi sebagai kartu tap transportasi dan pembayaran.',
       src: '/images/strava-keychain/keychain-06.jpg',
       aspectRatio: '1/1',
-      badge: 'Foto Produk 3',
+      badge: 'Tap & Go',
     },
-    // Video Proofs from Threads Viral Post
     {
       id: 'vid-mrt-tap',
       type: 'video' as const,
-      title: 'Bukti Tap di Gerbang MRT Jakarta (Threads Viral)',
-      caption: 'POV tap gantungan kunci di reader fare gate MRT Jakarta: lampu indikator hijau menyala dan saldo langsung muncul (contoh Rp48.500).',
+      title: 'Uji Tap Gate MRT Jakarta',
+      caption: 'Tap langsung di gerbang MRT: respons cepat dan saldo langsung tampil.',
       src: process.env.NEXT_PUBLIC_STRAVA_VIDEO_MRT_URL || '/videos/strava-keychain/threads-mrt-tap.mp4',
       isTodo: !process.env.NEXT_PUBLIC_STRAVA_VIDEO_MRT_URL,
-      todoLabel: 'TODO: Slot video POV tap gate MRT Jakarta dari postingan Threads @jaynrrrrr',
-      highlightBadge: 'Bukti Video Threads (88.2K Views)',
+      todoLabel: 'Slot video tap MRT Jakarta',
+      highlightBadge: '88.2K Views',
     },
     {
       id: 'vid-pants-clip',
       type: 'video' as const,
-      title: 'Everyday Carry di Kereta & Celana Lari',
-      caption: 'Dipakai beraktivitas sehari-hari dan di dalam kereta, ringan dan praktis dibawa.',
+      title: 'Pemakaian Harian',
+      caption: 'Ringan dikaitkan di celana atau tas saat bepergian.',
       src: process.env.NEXT_PUBLIC_STRAVA_VIDEO_CLIP_URL || '/videos/strava-keychain/threads-clip-pants.mp4',
       isTodo: !process.env.NEXT_PUBLIC_STRAVA_VIDEO_CLIP_URL,
-      todoLabel: 'TODO: Slot video pemakaian di kereta & klip celana dari Threads @jaynrrrrr',
-      highlightBadge: 'Everyday Carry',
+      todoLabel: 'Slot video pemakaian harian',
+      highlightBadge: 'Komuter',
     },
     {
       id: 'vid-blender-cad',
       type: 'video' as const,
-      title: 'Modeling 3D Blender 3.6 ("BDO ULTRA")',
-      caption: 'Proses rekonstruksi kontur jalur lari menjadi model 3D topografi timbul sebelum dicetak.',
+      title: 'Proses Modeling 3D',
+      caption: 'Rekonstruksi jalur GPS menjadi relief 3D sebelum dicetak.',
       src: process.env.NEXT_PUBLIC_STRAVA_VIDEO_BLENDER_URL || '/videos/strava-keychain/threads-blender-cad.mp4',
       isTodo: !process.env.NEXT_PUBLIC_STRAVA_VIDEO_BLENDER_URL,
-      todoLabel: 'TODO: Slot video preview 3D Blender "BDO ULTRA" dari Threads @jaynrrrrr',
-      highlightBadge: '3D Modeling',
+      todoLabel: 'Slot video modeling 3D',
+      highlightBadge: '3D CAD',
     },
   ],
 
-  // Pixar-Style Short Story (3-4 paragraphs, clean punctuation without em dashes)
   story: [
     {
-      phase: 'The Run',
-      title: 'Lari yang Tidak Pernah Kamu Lupakan',
-      text: 'Kamu bangun pagi buta, mengikat tali sepatu saat jalanan masih sepi, dan menempuh kilometer demi kilometer. Ada latihan panjang dan rasa bangga ketika akhirnya kamu menyentuh garis finish dengan catatan waktu terbaikmu.',
+      phase: 'Momen',
+      title: 'Garis Finish yang Berarti',
+      text: 'Setiap race dan personal best punya cerita latihan panjang yang layak dikenang.',
     },
     {
-      phase: 'The Problem',
-      title: 'Medali di Laci, E-Money yang Polos',
-      text: 'Setelah hari lomba selesai, medali sering berakhir di dalam laci dan tangkapan layar Strava tertumpuk di galeri ponsel. Sementara itu, kartu e-money yang kamu bawa setiap hari hanya lembaran plastik biasa tanpa cerita.',
+      phase: 'Masalah',
+      title: 'Tersimpan di Galeri',
+      text: 'Medali sering berakhir di laci dan screenshot Strava tenggelam di ponsel.',
     },
     {
-      phase: 'The Keepsake',
-      title: 'Rute Lari Kamu, Sekarang Bisa Dipegang',
-      text: 'Melalui cetak 3D bertekstur timbul, WhereIsIt mengubah peta rute, jarak, pace, dan waktu tempuh dari data Strava kamu sendiri menjadi objek fisik yang bisa kamu pegang dan bawa ke mana saja.',
+      phase: 'Solusi',
+      title: 'Objek Fisik Personal',
+      text: 'Kami mencetak peta rute, jarak, pace, dan waktumu menjadi gantungan kunci 3D timbul.',
     },
     {
-      phase: 'Everyday Use',
-      title: 'Kenang-Kenangan yang Dipakai Setiap Hari',
-      text: 'Dengan varian yang mendukung fungsi e-money, setiap kali kamu tap di gerbang stasiun atau halte, gantungan kunci ini menjadi pengingat nyata bahwa kamu pernah berlari sejauh itu.',
+      phase: 'Fungsi',
+      title: 'Dipakai Setiap Hari',
+      text: 'Tersedia dengan chip E-Money / Flazz aktif untuk tap transportasi harian.',
     },
   ],
 
-  // What you get (Yang didapat pembeli)
   whatYouGet: [
     {
-      title: '1x Gantungan Kunci 3D Print Rute Lari Custom',
-      desc: 'Bodi gantungan kunci 3D print timbul ukuran 5.7x9.4 cm dengan garis rute oranye dan branding STRAVA X whereIsIt?.',
+      title: 'Keychain 3D Custom (5.7x9.4 cm)',
+      desc: 'Cetak 3D timbul dengan garis rute oranye khas Strava.',
     },
     {
-      title: 'Peta Rute + Jarak + Pace + Waktu',
-      desc: 'Dicetak sesuai data aktivitas Strava kamu sendiri: peta rute, jarak tempuh, pace, dan durasi.',
+      title: 'Data Aktivitas Akurat',
+      desc: 'Peta rute, jarak (KM), pace, dan waktu sesuai data larimu.',
     },
     {
-      title: 'Fungsi E-Money / Flazz Aktif',
-      desc: 'Tersedia pada varian 5.7x9.4 cm Emoney dan 5.7x9.4 cm Flazz. Jenis kartu e-money dikonfirmasi bersama admin saat review desain.',
+      title: 'Opsi Chip E-Money / Flazz',
+      desc: 'Langsung bisa digunakan untuk tap MRT, KRL, TransJakarta, dan tol.',
     },
     {
       title: 'Ring Gantungan Kunci',
-      desc: 'Termasuk 1x ring gantungan kunci logam yang siap dipasang di celana lari, tas, atau gantungan kunci harian.',
+      desc: 'Ring logam kokoh yang siap dikaitkan ke tas atau celana.',
     },
   ],
 
-  // 4 Steps How it works
   howItWorks: [
     {
       step: '01',
-      title: 'Pre-Order & Bayar di Website',
-      desc: 'Pilih varian (5.7x9.4 cm, 5.7x9.4 cm Emoney, atau 5.7x9.4 cm Flazz), isi data pengiriman, pilih daerah, dan selesaikan pembayaran.',
-      highlight: 'Pilih daerah Jabodetabek atau Luar Jabodetabek untuk link pembayaran langsung',
+      title: 'Pilih Varian & Bayar',
+      desc: 'Pilih varian dan wilayah pengiriman, lalu selesaikan pembayaran.',
+      highlight: 'QRIS, VA, E-Wallet & Kartu',
     },
     {
       step: '02',
-      title: 'Wajib Isi Form Data (Gambar + URL Strava)',
-      desc: 'Setelah pembayaran terkonfirmasi, kamu WAJIB melengkapi form data: lampirkan screenshot dan URL Strava kamu.',
-      highlight: 'WAJIB diisi setelah bayar agar pesanan bisa diproses',
+      title: 'Isi Data Rute Strava',
+      desc: 'Unggah screenshot dan link aktivitas Strava kamu setelah pembayaran.',
+      highlight: 'Wajib diisi pasca bayar',
     },
     {
       step: '03',
-      title: 'Admin Konfirmasi Rute & Desain via WhatsApp',
-      desc: 'Admin WhereIsIt memverifikasi rute, detail data, serta jenis kartu e-money, lalu mengonfirmasi desain 3D bersama kamu melalui WhatsApp.',
-      highlight: 'Produksi baru dimulai setelah desain dikonfirmasi di Langkah 3',
+      title: 'Approve Preview 3D',
+      desc: 'Admin mengirimkan preview desain 3D via WhatsApp untuk kamu setujui.',
+      highlight: 'Cetak dimulai setelah approve',
     },
     {
       step: '04',
-      title: 'Produksi (Live Queue), QC & Kirim',
-      desc: 'Pesanan masuk ke antrian cetak 3D yang bisa dipantau terbuka di halaman ini dan /track, melewati proses QC, lalu dikirim beserta nomor resi.',
-      highlight: 'Pre-order, dikirim dalam 10 hari (estimasi produksi 5–7 hari kerja)',
+      title: 'Cetak 3D & Kirim',
+      desc: 'Pesanan dicetak, melewati QC, dan dikirim beserta nomor resi.',
+      highlight: 'Estimasi 5–7 hari kerja',
     },
   ],
 
-  // FAQs
   faqs: [
     {
-      q: 'Bagaimana cara membagikan link rute Strava saya?',
-      a: 'Buka aplikasi Strava, pilih aktivitas atau rute lari yang ingin dibuat, ketuk tombol Share (Bagikan), lalu pilih Copy Link (Salin Tautan). Tempelkan link tersebut pada form data setelah pembayaran.',
+      q: 'Bagaimana cara mengirim data rute Strava?',
+      a: 'Setelah pembayaran selesai, kamu akan diarahkan ke form untuk menempelkan link Strava dan mengunggah screenshot aktivitas lari.',
     },
     {
-      q: 'Bagaimana jika rute atau aktivitas Strava saya diset Private?',
-      a: 'Kamu dapat mengubah pengaturan privasi aktivitas ke Everyone sementara waktu, atau melampirkan screenshot layar Strava yang menampilkan peta rute, jarak, pace, dan waktu tempuh secara jelas di form data.',
+      q: 'Apakah harus menggunakan aplikasi Strava?',
+      a: 'Tidak harus. Kamu bisa mengunggah screenshot rute dari Garmin, Coros, Nike Run Club, atau Apple Fitness.',
     },
     {
-      q: 'Kartu e-money apa saja yang didukung?',
-      a: 'Tersedia varian 5.7x9.4 cm (Rp119.000), 5.7x9.4 cm Emoney (Rp180.000), dan 5.7x9.4 cm Flazz (Rp220.000). Jenis kartu e-money dikonfirmasi bersama admin saat review desain. Kami tidak mengklaim mendukung semua kartu tanpa konfirmasi terlebih dahulu.',
+      q: 'Apa perbedaan 3 varian yang tersedia?',
+      a: 'Varian 5.7x9.4 cm (Rp119.000) khusus gantungan kunci visual tanpa chip kartu. Varian E-Money (Rp180.000) dan Flazz (Rp220.000) sudah menanamkan chip kartu tap aktif di dalamnya.',
     },
     {
-      q: 'Bagaimana jika saya tidak menggunakan aplikasi Strava?',
-      a: 'Silakan unggah screenshot aktivitas lari dari aplikasi yang kamu gunakan (seperti Garmin, Nike Run Club, Coros, atau Apple Fitness) yang menampilkan peta rute, jarak, pace, dan durasi, lalu tulis catatan untuk admin pada form data.',
-    },
-    {
-      q: 'Berapa lama estimasi pengerjaan Pre-Order?',
-      a: 'Status produk adalah Pre-order, dikirim dalam 10 hari. Estimasi produksi internal adalah 5–7 hari kerja sejak desain dikonfirmasi melalui WhatsApp (mengikuti antrian aktif yang tampil di Live Queue dan halaman /track).',
-    },
-    {
-      q: 'Bagaimana jika saya sudah membayar tetapi belum mengisi form data?',
-      a: 'Status pesanan kamu akan tercatat sebagai "Dibayar — Data Belum Lengkap". Produksi tidak akan dimulai sampai form data dikirimkan dan desain dikonfirmasi oleh admin. Kamu dapat membuka kembali form data melalui halaman /track atau menghubungi admin via WhatsApp.',
-    },
-    {
-      q: 'Bagaimana kebijakan pembatalan atau refund?',
-      a: 'Untuk pertanyaan terkait pembatalan atau kendala pesanan, silakan langsung klik tombol "Tanya admin via WhatsApp" dengan menyertakan Order ID kamu.',
+      q: 'Berapa lama proses pengerjaan?',
+      a: 'Estimasi produksi 5–7 hari kerja sejak kamu menyetujui preview desain 3D via WhatsApp (total pengiriman maksimal 10 hari).',
     },
   ],
 };
 
-// Teaser Products with dedicated Coming Soon pages (Task 8)
 export const COMING_SOON_HIGHLIGHTS = [
   {
     id: 'strava-route-lamp',
     slug: '/strava-route-lamp',
-    name: 'Personalized Strava Route Lamp',
+    name: 'Strava Route Lamp',
     shortName: 'Strava Route Lamp',
-    badge: 'Coming Soon',
-    statusLabel: 'Coming Soon — Belum Bisa Dipesan',
+    badge: 'Segera Hadir',
+    statusLabel: 'Tahap Pengembangan',
     image: '/images/coming-soon/strava-route-lamp.jpg',
     notifyProductKey: 'Strava Route Lamp',
     notifyCategoryGroup: 'Minat Lamp',
-    hook: 'Pelari menyelesaikan marathon, medali berakhir di laci dan foto tenggelam di galeri. Lampu ini mengubah rute, pace, tanggal, dan jarak tempuh itu menjadi objek yang menyala setiap hari.',
+    hook: 'Lampu meja akrilik dengan ukiran laser rute marathon, pace, dan jarak tempuhmu.',
     whatItIs:
-      'Rute lari yang diukir presisi dengan laser pada lembaran akrilik (acrylic laser-engraved running route), pencahayaan LED hangat, dan dudukan (base) hasil cetak 3D. Tanpa layar LCD, tanpa Wi-Fi, fokus pada data statis pencapaian terbaikmu.',
+      'Kombinasi lembaran akrilik ukir laser, dudukan 3D print presisi, dan cahaya LED hangat untuk meja kerja atau ruang pribadi.',
     useCases: [
-      'Memorabilia marathon & race jarak jauh',
-      'Penanda pencapaian personal best (PB)',
-      'Hadiah ulang tahun atau anniversary untuk pelari',
+      'Memorabilia marathon & personal best',
+      'Lampu aksen meja kerja',
+      'Hadiah spesial untuk pelari',
     ],
     waMessage: 'Halo WhereIsIt, saya mau diinfokan saat Strava Route Lamp ready.',
   },
   {
     id: 'smart-cube',
     slug: '/smart-cube',
-    name: 'Smart Cube — Strava Cube Display',
-    shortName: 'Smart Cube (Strava Cube Display)',
-    badge: 'Coming Soon',
-    statusLabel: 'Dalam pengembangan — belum bisa dipesan',
+    name: 'Smart Cube Display',
+    shortName: 'Smart Cube',
+    badge: 'Segera Hadir',
+    statusLabel: 'Tahap Pengembangan',
     image: '/images/coming-soon/smart-cube.jpg',
     notifyProductKey: 'Smart Cube',
     notifyCategoryGroup: 'Minat Cube',
-    hook: 'Rute dan statistik yang sama seperti Lamp, tetapi hidup: display cube di meja kerja yang menampilkan lari terakhir, jarak mingguan, serta pengingat workout hari ini dan waktu istirahat malam nanti.',
+    hook: 'Kubus meja pintar dengan relief rute 3D di atas dan layar statistik lari mingguan.',
     whatItIs:
-      'Visi produk dalam pengembangan: kubus berukuran ~15x15x15 cm dengan rute topografi 3D di permukaan atas, tampilan statistik Strava di sisi-sisi kubus, serta pengingat workout dan sleep.',
+      'Display meja 15x15 cm yang memadukan kontur topografi 3D fisik dengan ringkasan aktivitas Strava dan pengingat latihan.',
     useCases: [
-      'Meja kerja pelari yang ingin memantau jarak mingguan',
-      'Kombinasi artefak topografi 3D di bagian atas dan informasi aktivitas di sisi kubus',
-      'Pengingat jadwal latihan (workout) dan waktu istirahat malam (wind-down)',
+      'Pemantau jarak lari mingguan di meja kerja',
+      'Artefak topografi 3D + layar statistik',
+      'Pengingat jadwal latihan & istirahat',
     ],
     waMessage: 'Halo WhereIsIt, saya mau diinfokan saat Smart Cube ready.',
   },
 ];
 
-// Homepage Lineup Section ONLY ("Segera Hadir", no dedicated page, no price, no order button - Task 9)
 export const COMING_SOON_LINEUP = [
   {
     id: 'activity-ring-lamp',
     name: 'Activity Ring Lamp',
-    concept: 'Progress ring untuk jarak mingguan, target workout, dan running streak.',
-    badge: 'Coming Soon',
+    concept: 'Lampu indikator progress target lari mingguan.',
+    badge: 'Segera Hadir',
     notifyProductKey: 'Activity Ring Lamp',
   },
   {
     id: 'smart-sleep-lamp',
     name: 'Smart Sleep Lamp',
-    concept:
-      'Smart Sleep & Recovery Companion: Sleep Dashboard (durasi, score, Deep/REM/Light), circadian lighting, sleep reminder, smart wake-up; data dari smartwatch / health app yang sudah dimiliki (Apple Health, Garmin, Fitbit, Samsung Health), tanpa sensor tidur internal.',
-    badge: 'Coming Soon',
+    concept: 'Lampu tidur dengan pencahayaan sirkadian & pengingat waktu istirahat.',
+    badge: 'Segera Hadir',
     notifyProductKey: 'Smart Sleep Lamp',
   },
   {
     id: 'strava-route-light-frame',
-    name: 'Strava Route Light Frame',
-    concept: 'Frame lampu acrylic engraving rute Strava + LED + base 3D print.',
-    badge: 'Coming Soon',
+    name: 'Route Light Frame',
+    concept: 'Bingkai lampu akrilik rute lari dengan base 3D print.',
+    badge: 'Segera Hadir',
     notifyProductKey: 'Strava Route Light Frame',
   },
   {
     id: 'strava-reminder-clock',
-    name: 'Strava Reminder Clock',
-    concept: 'Jam meja dengan workout & sleep reminder.',
-    badge: 'Coming Soon',
+    name: 'Runner Desk Clock',
+    concept: 'Jam meja minimalis dengan pengingat jadwal lari.',
+    badge: 'Segera Hadir',
     notifyProductKey: 'Strava Reminder Clock',
   },
   {
     id: 'strava-key-display-mini',
-    name: 'Strava Key Display Mini',
-    concept: 'Display mini statistik running terakhir, ringkas dan portable.',
-    badge: 'Coming Soon',
+    name: 'Key Display Mini',
+    concept: 'Display mini portabel untuk statistik lari terakhir.',
+    badge: 'Segera Hadir',
     notifyProductKey: 'Strava Key Display Mini',
   },
   {
     id: 'floating-magnetic-lamp',
     name: 'Floating Magnetic Lamp',
-    concept: 'Lampu melayang dengan magnetic levitation module (konsep eksperimental, ditunda).',
-    badge: 'Dalam eksplorasi',
+    concept: 'Lampu melayang dengan modul levitasi magnetik.',
+    badge: 'Eksplorasi',
     isExperimental: true,
     notifyProductKey: 'Floating Magnetic Lamp',
   },
 ];
 
 export const ALL_NOTIFY_PRODUCTS = [
-  { value: 'Strava Route Lamp', label: 'Strava Route Lamp (Coming Soon)', group: 'Minat Lamp' },
-  { value: 'Smart Cube', label: 'Smart Cube — Strava Cube Display (Coming Soon)', group: 'Minat Cube' },
-  { value: 'Activity Ring Lamp', label: 'Activity Ring Lamp (Coming Soon)', group: 'Minat Lineup Lainnya' },
-  { value: 'Smart Sleep Lamp', label: 'Smart Sleep Lamp (Coming Soon)', group: 'Minat Lineup Lainnya' },
-  { value: 'Strava Route Light Frame', label: 'Strava Route Light Frame (Coming Soon)', group: 'Minat Lineup Lainnya' },
-  { value: 'Strava Reminder Clock', label: 'Strava Reminder Clock (Coming Soon)', group: 'Minat Lineup Lainnya' },
-  { value: 'Strava Key Display Mini', label: 'Strava Key Display Mini (Coming Soon)', group: 'Minat Lineup Lainnya' },
-  { value: 'Floating Magnetic Lamp', label: 'Floating Magnetic Lamp (Dalam Eksplorasi)', group: 'Minat Lineup Lainnya' },
+  { value: 'Strava Route Lamp', label: 'Strava Route Lamp', group: 'Minat Lamp' },
+  { value: 'Smart Cube', label: 'Smart Cube Display', group: 'Minat Cube' },
+  { value: 'Activity Ring Lamp', label: 'Activity Ring Lamp', group: 'Minat Lineup Lainnya' },
+  { value: 'Smart Sleep Lamp', label: 'Smart Sleep Lamp', group: 'Minat Lineup Lainnya' },
+  { value: 'Strava Route Light Frame', label: 'Route Light Frame', group: 'Minat Lineup Lainnya' },
+  { value: 'Strava Reminder Clock', label: 'Runner Desk Clock', group: 'Minat Lineup Lainnya' },
+  { value: 'Strava Key Display Mini', label: 'Key Display Mini', group: 'Minat Lineup Lainnya' },
+  { value: 'Floating Magnetic Lamp', label: 'Floating Magnetic Lamp', group: 'Minat Lineup Lainnya' },
 ];
 
-// WhatsApp Helper
 export function getWhatsAppAdminLink(orderId?: string, customMessage?: string): string {
   const rawNumber = process.env.NEXT_PUBLIC_WA_ADMIN_NUMBER || '6285128066354';
   const number = rawNumber.replace(/[^0-9]/g, '');
   if (customMessage) {
     return `https://wa.me/${number}?text=${encodeURIComponent(customMessage)}`;
   }
-  let message = 'Halo WhereIsIt, saya mau tanya soal Keychain Strava.';
+  let message = 'Halo WhereIsIt, saya ingin bertanya mengenai Keychain Strava.';
   if (orderId) {
-    message += ` Order ID: ${orderId}.`;
-  } else {
-    message += ' [Order ID kalau sudah ada].';
+    message += ` (Order ID: ${orderId})`;
   }
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 }

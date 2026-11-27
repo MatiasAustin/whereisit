@@ -51,13 +51,13 @@ export function getActivePaymentProvider(): PaymentProvider {
   const provider = (
     process.env.NEXT_PUBLIC_PAYMENT_PROVIDER ||
     process.env.PAYMENT_PROVIDER ||
-    'clicky'
+    'mayar'
   ).toLowerCase().trim();
 
-  if (provider === 'mayar') {
-    return 'mayar';
+  if (provider === 'clicky') {
+    return 'clicky';
   }
-  return 'clicky';
+  return 'mayar';
 }
 
 export function calculateClickyEstimatedFee(

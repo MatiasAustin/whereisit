@@ -5,7 +5,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 interface AuthContextType {
   isAdmin: boolean;
   isLoading: boolean;
-  login: (passcode: string) => Promise<{ success: boolean; error?: string }>;
+  login: (passwordOrPasscode: string, username?: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   checkSession: () => Promise<void>;
 }
@@ -21,7 +21,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch('/api/admin/session');
       const data = await res.json();
       setIsAdmin(Boolean(data.authenticated));
-    } catch (e) {
+    } catch {
       setIsAdmin(false);
     } finally {
       setIsLoading(false);
@@ -32,21 +32,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     checkSession();
   }, []);
 
-  const login = async (passcode: string) => {
+  const login = async (passwordOrPasscode: string, username: string = 'admin') => {
     try {
       const res = await fetch('/api/admin/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode }),
+        body: JSON.stringify({
+          username,
+          password: passwordOrPasscode,
+          passcode: passwordOrPasscode,
+        }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         setIsAdmin(true);
         return { success: true };
       }
-      return { success: false, error: data.error || 'Authentication failed' };
+      return { success: false, error: data.error || 'Autentikasi gagal' };
     } catch (err: any) {
-      return { success: false, error: err.message || 'Network error' };
+      return { success: false, error: err.message || 'Kesalahan jaringan' };
     }
   };
 
