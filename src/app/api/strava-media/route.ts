@@ -55,6 +55,7 @@ export async function PUT(request: Request) {
       variationPrices: body.variationPrices,
       customVariations: body.customVariations,
       gallery: body.gallery,
+      transactionForm: body.transactionForm,
     });
 
     return NextResponse.json(

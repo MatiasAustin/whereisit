@@ -24,11 +24,15 @@ export async function GET() {
     const reviews = await getReviews();
     const settings = await getStoreSettings();
 
-    const storeSales = orders.reduce((sum, o) => sum + (o.total || 0), 0);
-    const stravaSales = stravaOrders.reduce((sum, o) => sum + (o.total || o.price || 0), 0);
+    const paidStoreOrders = orders.filter((o) => o.paymentStatus === 'PAID');
+    const paidStravaOrders = stravaOrders.filter(
+      (o) => o.status !== 'Menunggu Pembayaran' && o.status !== 'Batal'
+    );
+    const storeSales = paidStoreOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+    const stravaSales = paidStravaOrders.reduce((sum, o) => sum + (o.total || o.price || 0), 0);
     const totalSales = storeSales + stravaSales;
 
-    const totalOrders = orders.length + stravaOrders.length;
+    const totalOrders = paidStoreOrders.length + paidStravaOrders.length;
     const avgOrderValue = totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0;
     const totalCatalogValue = products.reduce((sum, p) => sum + p.price * p.stock, 0);
     const lowStockItems = products.filter((p) => p.stock <= 5);

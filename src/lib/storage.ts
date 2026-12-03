@@ -924,6 +924,27 @@ export async function updateOrderStatus(
   return updatedInSupabase;
 }
 
+export async function deleteOrder(id: string): Promise<boolean> {
+  let deletedInSupabase = false;
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const { error } = await supabase
+      .from('orders')
+      .delete()
+      .or(`id.eq.${id},order_number.eq.${id}`);
+    if (error) throw new Error(formatSupabaseWriteError('orders', error));
+    deletedInSupabase = true;
+  }
+
+  const orders = readJsonFile<Order[]>(ORDERS_FILE, []);
+  const filtered = orders.filter((o) => o.id !== id && o.orderNumber !== id);
+  if (filtered.length !== orders.length) {
+    writeJsonFile(ORDERS_FILE, filtered);
+    return true;
+  }
+  return deletedInSupabase;
+}
+
 // ---------------- CUSTOMERS ---------------- //
 
 export async function getCustomers(): Promise<Customer[]> {

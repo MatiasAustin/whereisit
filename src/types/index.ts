@@ -346,12 +346,32 @@ export interface StravaGalleryMediaItem {
   todoLabel?: string;
 }
 
+export type TransactionFormFieldType =
+  | 'short_text'
+  | 'long_text'
+  | 'dropdown'
+  | 'multiple_choice';
+
+export interface TransactionFormField {
+  id: string;
+  label: string;
+  type: TransactionFormFieldType;
+  options?: string[];
+  placeholder?: string;
+}
+
+export interface TransactionFormConfig {
+  required: boolean;
+  fields: TransactionFormField[];
+}
+
 export interface StravaMediaConfig {
   heroImage: string;
   variationImages: Record<string, string>;
   variationPrices?: Record<string, number>;
   customVariations?: StravaVariation[];
   gallery: StravaGalleryMediaItem[];
+  transactionForm?: TransactionFormConfig;
   updatedAt: string;
 }
 

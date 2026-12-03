@@ -14,6 +14,8 @@ import {
 import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
 import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
 import { StravaVariationModal } from '@/components/admin/strava/StravaVariationModal';
+import TransactionFormBuilder from '@/components/admin/strava/TransactionFormBuilder';
+import { resolveTransactionFormConfig } from '@/lib/transactionFormDefaults';
 import {
   parseYouTubeUrl,
   resolveEffectiveAspectRatio,
@@ -1103,6 +1105,17 @@ function ProductMediaManagerContent() {
               })}
             </div>
           </div>
+
+          {/* Section 3: Transaction Form Builder */}
+          <TransactionFormBuilder
+            value={resolveTransactionFormConfig(preorderConfig.transactionForm)}
+            onChange={(nextForm) =>
+              setPreorderConfig({
+                ...preorderConfig,
+                transactionForm: nextForm,
+              })
+            }
+          />
 
           <StravaVariationModal
             isOpen={isVarModalOpen}

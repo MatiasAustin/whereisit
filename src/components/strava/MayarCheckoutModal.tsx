@@ -4,7 +4,11 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { formatRupiah } from '@/lib/utils';
 import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
-import { StravaVariation, PaymentGatewayId } from '@/types';
+import { StravaVariation, PaymentGatewayId, TransactionFormConfig } from '@/types';
+import {
+  DEFAULT_STRAVA_TRANSACTION_FORM,
+  resolveTransactionFormConfig,
+} from '@/lib/transactionFormDefaults';
 import {
   ClickyShippingRegion,
   CLICKY_SHIPPING_RATES,
@@ -48,6 +52,8 @@ export default function MayarCheckoutModal({
   );
   const [shippingRegion, setShippingRegion] = useState<ClickyShippingRegion>('Jabodetabek');
   const [mediaPrices, setMediaPrices] = useState<Record<string, number>>(variationPrices || {});
+  const [txForm, setTxForm] = useState<TransactionFormConfig>(DEFAULT_STRAVA_TRANSACTION_FORM);
+  const [txAnswers, setTxAnswers] = useState<Record<string, string>>({});
 
   const [createdOrder, setCreatedOrder] = useState<{
     orderId: string;
@@ -76,18 +82,36 @@ export default function MayarCheckoutModal({
   }, [isOpen]);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (variationPrices && Object.keys(variationPrices).length > 0) {
       setMediaPrices(variationPrices);
-    } else {
-      fetch('/api/strava-media')
-        .then((r) => r.json())
-        .then((d) => {
-          if (d.success && d.data?.variationPrices) {
+    }
+    fetch(`/api/strava-media?_t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.data) {
+          if (d.data.variationPrices && !(variationPrices && Object.keys(variationPrices).length > 0)) {
             setMediaPrices(d.data.variationPrices);
           }
-        })
-        .catch(() => {});
-    }
+          const resolved = resolveTransactionFormConfig(d.data.transactionForm);
+          setTxForm(resolved);
+          setTxAnswers((prev) => {
+            const next = { ...prev };
+            for (const f of resolved.fields) {
+              if (
+                next[f.id] === undefined &&
+                (f.type === 'dropdown' || f.type === 'multiple_choice') &&
+                f.options &&
+                f.options.length > 0
+              ) {
+                next[f.id] = f.options[0];
+              }
+            }
+            return next;
+          });
+        }
+      })
+      .catch(() => {});
   }, [variationPrices, isOpen]);
 
   useEffect(() => {
@@ -145,6 +169,38 @@ export default function MayarCheckoutModal({
     setLoading(true);
 
     try {
+      // Validate Transaction Form if required
+      if (txForm.required) {
+        for (const f of txForm.fields) {
+          const val = (txAnswers[f.id] || '').trim();
+          if (!val) {
+            throw new Error(`Mohon lengkapi "${f.label}" terlebih dahulu.`);
+          }
+        }
+      }
+
+      // Extract standard customer contact fields smartly from Transaction Form answers
+      const findAnswer = (keywords: string[]) => {
+        const match = txForm.fields.find((f) => {
+          const low = f.label.toLowerCase();
+          return keywords.some((k) => low.includes(k));
+        });
+        return match ? (txAnswers[match.id] || '').trim() : '';
+      };
+
+      const resolvedName =
+        findAnswer(['nama', 'name']) || customer.fullName || 'Customer WhereIsIt';
+      const resolvedEmail =
+        findAnswer(['email', 'e-mail']) || customer.email || '';
+      const resolvedPhone =
+        findAnswer(['whatsapp', 'wa', 'hp', 'phone', 'telepon']) || customer.phone || '';
+      const resolvedAddress =
+        findAnswer(['address', 'alamat']) || customer.address || '';
+
+      const formattedFormNotes = txForm.fields
+        .map((f) => `${f.label}: ${(txAnswers[f.id] || '-').trim()}`)
+        .join('\n');
+
       const endpoint =
         activeGateway === 'clicky' ? '/api/checkout/clicky' : '/api/payments/checkout';
 
@@ -155,8 +211,18 @@ export default function MayarCheckoutModal({
           orderType: 'strava-preorder',
           customer: {
             ...customer,
+            fullName: resolvedName,
+            email: resolvedEmail,
+            phone: resolvedPhone,
+            address: resolvedAddress,
             city: shippingRegion,
+            notes: formattedFormNotes,
           },
+          transactionFormAnswers: txForm.fields.map((f) => ({
+            id: f.id,
+            label: f.label,
+            value: (txAnswers[f.id] || '').trim(),
+          })),
           variationId: selectedVarId,
           shippingRegion,
           shippingFee: currentShippingFee,
@@ -199,11 +265,13 @@ export default function MayarCheckoutModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="checkout-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto"
+      data-lenis-prevent
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-2xl bg-[#FAF8F5] text-[#14191F] rounded-3xl overflow-hidden shadow-2xl border border-[#E8E2D7] my-6 max-h-[94vh] flex flex-col"
+        data-lenis-prevent
+        className="relative w-full max-w-2xl bg-[#FAF8F5] text-[#14191F] rounded-3xl overflow-hidden shadow-2xl border border-[#E8E2D7] max-h-[94vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -388,77 +456,114 @@ export default function MayarCheckoutModal({
               </div>
             </div>
 
-            {/* 2. Data Pemesan */}
+            {/* 2. Transaction Form (Dynamic from Admin) */}
             <div className="space-y-4 pt-2 border-t border-[#ECE6DC]">
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#556473]">
-                  2. Data Pengiriman
-                </h3>
-                <p className="text-xs text-[#7A8B99] mt-0.5">
-                  Link rute Strava &amp; screenshot diisi setelah pembayaran selesai.
-                </p>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#556473]">
+                    2. Transaction Form — Data Custom &amp; Pengiriman
+                  </h3>
+                  <p className="text-xs text-[#7A8B99] mt-0.5">
+                    Isi detail kustomisasi keychain Strava &amp; data pengiriman kamu di bawah ini.
+                  </p>
+                </div>
+                {txForm.required && (
+                  <span className="text-[11px] font-semibold text-[#5C7489] shrink-0">
+                    * Wajib diisi
+                  </span>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label htmlFor="chk-fullname" className="block text-xs font-medium text-[#44505C] mb-1">
-                    Nama Lengkap *
-                  </label>
-                  <input
-                    id="chk-fullname"
-                    type="text"
-                    required
-                    placeholder="Budi Santoso"
-                    value={customer.fullName}
-                    onChange={(e) => setCustomer({ ...customer, fullName: e.target.value })}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
-                  />
-                </div>
+              <div className="space-y-3.5">
+                {txForm.fields.map((field) => {
+                  const val = txAnswers[field.id] || '';
+                  const isEmail = field.label.toLowerCase().includes('email');
+                  const isPhone =
+                    field.label.toLowerCase().includes('whatsapp') ||
+                    field.label.toLowerCase().includes('hp') ||
+                    field.label.toLowerCase().includes('phone');
 
-                <div>
-                  <label htmlFor="chk-phone" className="block text-xs font-medium text-[#44505C] mb-1">
-                    No. WhatsApp Aktif *
-                  </label>
-                  <input
-                    id="chk-phone"
-                    type="tel"
-                    required
-                    placeholder="08xxxxxxxxxx"
-                    value={customer.phone}
-                    onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
-                  />
-                </div>
+                  return (
+                    <div key={field.id} className="space-y-1.5">
+                      <label
+                        htmlFor={`tx-${field.id}`}
+                        className="block text-xs font-semibold text-[#44505C]"
+                      >
+                        {field.label} {txForm.required ? '*' : ''}
+                      </label>
 
-                <div className="sm:col-span-2">
-                  <label htmlFor="chk-email" className="block text-xs font-medium text-[#44505C] mb-1">
-                    Email *
-                  </label>
-                  <input
-                    id="chk-email"
-                    type="email"
-                    required
-                    placeholder="nama@email.com"
-                    value={customer.email}
-                    onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
-                  />
-                </div>
+                      {field.type === 'short_text' && (
+                        <input
+                          id={`tx-${field.id}`}
+                          type={isEmail ? 'email' : isPhone ? 'tel' : 'text'}
+                          required={txForm.required}
+                          placeholder={field.placeholder || `Isi ${field.label}`}
+                          value={val}
+                          onChange={(e) =>
+                            setTxAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
+                          }
+                          className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
+                        />
+                      )}
 
-                <div className="sm:col-span-2">
-                  <label htmlFor="chk-address" className="block text-xs font-medium text-[#44505C] mb-1">
-                    Alamat Lengkap *
-                  </label>
-                  <textarea
-                    id="chk-address"
-                    required
-                    rows={2}
-                    placeholder="Jalan, nomor rumah, kelurahan, kecamatan, kota, kode pos"
-                    value={customer.address}
-                    onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
-                  />
-                </div>
+                      {field.type === 'long_text' && (
+                        <textarea
+                          id={`tx-${field.id}`}
+                          rows={2}
+                          required={txForm.required}
+                          placeholder={field.placeholder || `Isi ${field.label}`}
+                          value={val}
+                          onChange={(e) =>
+                            setTxAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
+                        />
+                      )}
+
+                      {field.type === 'dropdown' && (
+                        <select
+                          id={`tx-${field.id}`}
+                          required={txForm.required}
+                          value={val}
+                          onChange={(e) =>
+                            setTxAnswers((prev) => ({ ...prev, [field.id]: e.target.value }))
+                          }
+                          className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
+                        >
+                          {(field.options || []).map((opt, i) => (
+                            <option key={i} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+
+                      {field.type === 'multiple_choice' && (
+                        <div className="flex flex-wrap gap-2">
+                          {(field.options || []).map((opt, i) => {
+                            const selected = val === opt;
+                            return (
+                              <button
+                                key={i}
+                                type="button"
+                                onClick={() =>
+                                  setTxAnswers((prev) => ({ ...prev, [field.id]: opt }))
+                                }
+                                className={`h-10 px-4 rounded-xl border text-xs font-semibold transition-all ${
+                                  selected
+                                    ? 'bg-[#14191F] text-white border-[#14191F]'
+                                    : 'bg-white text-[#14191F] border-[#DDD5C7] hover:border-[#5C7489]'
+                                }`}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getOrders, createOrder, updateOrderStatus } from '@/lib/storage';
+import { getOrders, createOrder, updateOrderStatus, deleteOrder } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -54,5 +54,22 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: true, message: 'Order status updated' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error?.message || 'Failed to update order' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Order ID is required' }, { status: 400 });
+    }
+    const deleted = await deleteOrder(id);
+    if (!deleted) {
+      return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
+    }
+    return NextResponse.json({ success: true, message: 'Order deleted' });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete order' }, { status: 500 });
   }
 }

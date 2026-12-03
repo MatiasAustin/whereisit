@@ -8,6 +8,7 @@ import {
   getStravaOrderById,
   getStravaVariations,
   createOrder,
+  deleteOrder,
   getOrderById,
   updateOrderStatus,
   getPaymentGatewaysConfig,
@@ -166,6 +167,9 @@ export async function POST(request: Request) {
       });
 
       if (!paymentRes.success || !paymentRes.paymentUrl) {
+        if (!existingOrderId) {
+          await deleteOrder(order.id).catch(() => {});
+        }
         return NextResponse.json(
           {
             success: false,
