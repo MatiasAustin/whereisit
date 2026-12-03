@@ -1,347 +1,386 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { StoreSettings } from '@/types';
-import { Truck, Save, Plus, Trash2, CheckCircle2, RotateCcw } from 'lucide-react';
-import { formatRupiah } from '@/lib/utils';
+import {
+  Truck,
+  Save,
+  KeyRound,
+  MapPin,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  FlaskConical,
+} from 'lucide-react';
 import { useToast } from '@/lib/toastContext';
-import { DEFAULT_SHIPPING_CARRIERS } from '@/lib/studioDefaults';
+import { formatRupiah } from '@/lib/utils';
+
+const AVAILABLE_COURIERS = [
+  { code: 'jne', label: 'JNE' },
+  { code: 'jnt', label: 'J&T Express' },
+  { code: 'sicepat', label: 'SiCepat' },
+  { code: 'anteraja', label: 'AnterAja' },
+  { code: 'pos', label: 'Pos Indonesia' },
+  { code: 'tiki', label: 'TIKI' },
+  { code: 'ninja', label: 'Ninja Xpress' },
+  { code: 'paxel', label: 'Paxel' },
+];
 
 export default function ShippingSettingsPage() {
-  const [settings, setSettings] = useState<StoreSettings | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [newCarrierName, setNewCarrierName] = useState('');
-  const [newCarrierFee, setNewCarrierFee] = useState<number>(10000);
-  const [showAddForm, setShowAddForm] = useState(false);
   const { showSuccess, showError } = useToast();
 
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [maskedApiKey, setMaskedApiKey] = useState('');
+  const [newApiKey, setNewApiKey] = useState('');
+  const [originPostalCode, setOriginPostalCode] = useState('41374');
+  const [originAreaName, setOriginAreaName] = useState('Kotabaru, Kab. Karawang, Jawa Barat');
+  const [selectedCouriers, setSelectedCouriers] = useState<string[]>([
+    'jne',
+    'jnt',
+    'sicepat',
+    'anteraja',
+    'pos',
+  ]);
+  const [defaultWeightGrams, setDefaultWeightGrams] = useState('100');
+
+  const [testPostal, setTestPostal] = useState('12190');
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    message: string;
+    rates?: { courierName: string; serviceName: string; price: number; duration: string }[];
+  } | null>(null);
+
   useEffect(() => {
-    let mounted = true;
-    fetch(`/api/settings?_t=${Date.now()}`, {
-      cache: 'no-store',
-      headers: { Pragma: 'no-cache', 'Cache-Control': 'no-cache' },
-    })
+    fetch(`/api/admin/shipping?_t=${Date.now()}`, { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
-        if (!mounted) return;
-        if (d && d.success && d.data) {
-          const loaded = d.data as StoreSettings;
-          setSettings({
-            ...loaded,
-            shippingCarriers: Array.isArray(loaded.shippingCarriers) && loaded.shippingCarriers.length > 0
-              ? loaded.shippingCarriers
-              : DEFAULT_SHIPPING_CARRIERS,
-          });
-        } else {
-          // Fallback to defaults
-          setSettings({
-            shippingCarriers: DEFAULT_SHIPPING_CARRIERS,
-          } as StoreSettings);
+        if (d.success && d.data) {
+          setHasApiKey(Boolean(d.data.hasApiKey));
+          setMaskedApiKey(d.data.maskedApiKey || '');
+          setOriginPostalCode(String(d.data.originPostalCode || '41374'));
+          setOriginAreaName(d.data.originAreaName || 'Kotabaru, Kab. Karawang, Jawa Barat');
+          setDefaultWeightGrams(String(d.data.defaultWeightGrams || '100'));
+          if (typeof d.data.couriers === 'string' && d.data.couriers.trim()) {
+            setSelectedCouriers(
+              d.data.couriers
+                .split(',')
+                .map((c: string) => c.trim().toLowerCase())
+                .filter(Boolean)
+            );
+          }
         }
       })
-      .catch((err) => {
-        console.error('Failed to load shipping settings:', err);
-        if (mounted) {
-          setSettings({
-            shippingCarriers: DEFAULT_SHIPPING_CARRIERS,
-          } as StoreSettings);
-          showError('Gagal memuat pengaturan pengiriman.');
-        }
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+      .catch(() => {
+        showError('Gagal memuat konfigurasi ongkir.');
+      })
+      .finally(() => setLoading(false));
+  }, [showError]);
 
-  const carriers = settings?.shippingCarriers || [];
-
-  const handleToggleActive = (index: number) => {
-    if (!settings) return;
-    const updated = carriers.map((c, i) => (i === index ? { ...c, active: !c.active } : c));
-    setSettings({ ...settings, shippingCarriers: updated });
-  };
-
-  const handleFeeChange = (index: number, fee: number) => {
-    if (!settings) return;
-    const updated = carriers.map((c, i) => (i === index ? { ...c, fee: Math.max(0, fee) } : c));
-    setSettings({ ...settings, shippingCarriers: updated });
-  };
-
-  const handleNameChange = (index: number, name: string) => {
-    if (!settings) return;
-    const updated = carriers.map((c, i) => (i === index ? { ...c, name } : c));
-    setSettings({ ...settings, shippingCarriers: updated });
-  };
-
-  const handleDeleteCarrier = (index: number) => {
-    if (!settings) return;
-    const updated = carriers.filter((_, i) => i !== index);
-    setSettings({ ...settings, shippingCarriers: updated });
-  };
-
-  const handleAddCarrier = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!settings || !newCarrierName.trim()) return;
-    const updated = [
-      ...carriers,
-      {
-        name: newCarrierName.trim(),
-        fee: Math.max(0, newCarrierFee || 0),
-        active: true,
-      },
-    ];
-    setSettings({ ...settings, shippingCarriers: updated });
-    setNewCarrierName('');
-    setNewCarrierFee(10000);
-    setShowAddForm(false);
-  };
-
-  const handleResetDefaults = () => {
-    if (!settings) return;
-    setSettings({
-      ...settings,
-      shippingCarriers: DEFAULT_SHIPPING_CARRIERS,
-    });
-    showSuccess('Opsi kurir berhasil dikembalikan ke standar studio!');
+  const toggleCourier = (code: string) => {
+    setSelectedCouriers((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+    );
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!settings || saving) return;
+    if (selectedCouriers.length === 0) {
+      showError('Pilih minimal 1 kurir ekspedisi.');
+      return;
+    }
 
     setSaving(true);
     try {
-      const res = await fetch('/api/settings', {
+      const res = await fetch('/api/admin/shipping', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ shippingCarriers: settings.shippingCarriers }),
+        body: JSON.stringify({
+          apiKey: newApiKey.trim() || undefined,
+          originPostalCode: Number(originPostalCode) || 41374,
+          originAreaName,
+          couriers: selectedCouriers.join(','),
+          defaultWeightGrams: Number(defaultWeightGrams) || 100,
+        }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.success) {
-        const updated = data.data || settings;
-        setSettings(updated);
-        try {
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('whereisit_store_settings_override', JSON.stringify(updated));
-          }
-        } catch {}
-        setSaved(true);
-        showSuccess(
-          data.supabaseSaved
-            ? 'Tarif dan opsi pengiriman berhasil disimpan ke Supabase!'
-            : 'Tarif disimpan lokal (hubungkan Supabase di Settings > Database).'
-        );
-        setTimeout(() => setSaved(false), 2500);
-      } else {
-        showError(data.error || 'Gagal menyimpan pengaturan pengiriman.');
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Gagal menyimpan pengaturan ongkir.');
       }
+
+      setHasApiKey(Boolean(data.data?.hasApiKey));
+      setMaskedApiKey(data.data?.maskedApiKey || '');
+      setNewApiKey('');
+      showSuccess('Pengaturan API Ongkir Biteship berhasil disimpan ke Supabase!');
     } catch (err: any) {
-      showError(err?.message || 'Terjadi kesalahan jaringan.');
+      showError(err?.message || 'Gagal menyimpan pengaturan ongkir.');
     } finally {
       setSaving(false);
     }
   };
 
-  if (!settings) {
+  const handleTestRates = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await fetch('/api/shipping/rates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          destinationPostalCode: testPostal,
+          weightGrams: Number(defaultWeightGrams) || 100,
+          itemValue: 119000,
+          itemName: 'Test Cek Ongkir WhereIsIt',
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setTestResult({
+          ok: true,
+          message: `Berhasil! Ditemukan ${data.rates?.length || 0} layanan kurir ke kode pos ${testPostal}.`,
+          rates: data.rates?.slice(0, 5) || [],
+        });
+      } else {
+        setTestResult({
+          ok: false,
+          message: data.error || 'Tes cek ongkir gagal.',
+        });
+      }
+    } catch (err: any) {
+      setTestResult({
+        ok: false,
+        message: err?.message || 'Terjadi kesalahan jaringan saat tes ongkir.',
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  if (loading) {
     return (
-      <div className="py-24 text-center">
-        <div className="w-8 h-8 border-2 border-[#5C7489] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-xs text-[#7A8B99] font-medium tracking-wide">Memuat pengaturan pengiriman...</p>
+      <div className="py-20 text-center text-xs text-[#7A8B99]">
+        Memuat konfigurasi kurir &amp; API ongkir...
       </div>
     );
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 pb-12">
+    <div className="max-w-3xl mx-auto space-y-8 pb-16">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-xs uppercase tracking-widest text-[#5C7489] font-bold">Logistics & Crating</span>
-          <h1 className="text-2xl font-black text-[#14191F]">Shipping & Courier Settings</h1>
-          <p className="text-xs text-[#6C7E8E] mt-0.5">
-            Atur kurir aktif, tarif pengiriman studio, dan opsi ekspedisi untuk pengiriman pesanan.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleResetDefaults}
-            className="px-3.5 py-2 rounded-full border border-[#DDD5C7] text-xs font-semibold text-[#5C7489] hover:bg-white transition-colors flex items-center gap-1.5"
-            title="Kembalikan ke Kurir Default"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Reset Default</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAddForm(true)}
-            className="px-4 py-2 rounded-full bg-[#5C7489] text-white text-xs font-bold hover:bg-[#485C6E] transition-colors flex items-center gap-1.5 shadow-xs"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Tambah Kurir</span>
-          </button>
-        </div>
+      <div className="pb-5 border-b border-[#ECE6DC]">
+        <span className="text-xs uppercase tracking-widest text-[#5C7489] font-semibold">
+          Logistik &amp; API Ongkir
+        </span>
+        <h1 className="text-2xl font-bold text-[#14191F] mt-0.5">
+          Kurir &amp; Pengaturan Ongkir (Biteship)
+        </h1>
+        <p className="text-xs text-[#6C7E8E] mt-1">
+          Atur API Key Biteship, kode pos gudang asal, berat paket default, dan daftar kurir yang tampil otomatis saat customer checkout.
+        </p>
       </div>
 
-      {/* Add Carrier Inline Modal/Card */}
-      {showAddForm && (
-        <form onSubmit={handleAddCarrier} className="bg-white rounded-3xl border border-[#5C7489] p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#14191F] flex items-center gap-2">
-              <Truck className="w-4 h-4 text-[#5C7489]" />
-              <span>Tambah Opsi Ekspedisi / Kurir Baru</span>
-            </h3>
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="text-xs text-[#7A8B99] hover:text-[#14191F]"
-            >
-              Batal
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-[#44505C] mb-1">Nama Layanan / Kurir</label>
-              <input
-                type="text"
-                required
-                placeholder="Contoh: JNE Trucking (JTR) / Paxel"
-                value={newCarrierName}
-                onChange={(e) => setNewCarrierName(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-semibold focus:outline-none focus:border-[#5C7489]"
-              />
+      {/* Main Biteship Config Form */}
+      <form
+        onSubmit={handleSave}
+        className="bg-white rounded-3xl border border-[#ECE6DC] p-6 sm:p-8 shadow-2xs space-y-6"
+      >
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#F0EBE3]">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#EDF3F7] text-[#5C7489] flex items-center justify-center">
+              <Truck className="w-5 h-5" />
             </div>
-
             <div>
-              <label className="block text-[11px] font-bold text-[#44505C] mb-1">Tarif (IDR)</label>
-              <input
-                type="number"
-                min="0"
-                step="500"
-                value={newCarrierFee}
-                onChange={(e) => setNewCarrierFee(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-bold text-right focus:outline-none focus:border-[#5C7489]"
-              />
+              <h2 className="text-base font-bold text-[#14191F]">Integrasi Biteship Rates API</h2>
+              <p className="text-xs text-[#6C7E8E]">
+                Menghitung ongkir real-time berdasarkan Provinsi → Kota → Kecamatan → Desa &amp; Kode Pos pembeli.
+              </p>
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="px-4 py-2 rounded-full border border-[#DDD5C7] text-xs font-semibold text-[#6C7E8E]"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 rounded-full bg-[#14191F] text-white text-xs font-bold hover:bg-[#5C7489] transition-colors"
-            >
-              Simpan Kurir
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Main Carrier Form */}
-      <form onSubmit={handleSave} className="bg-white rounded-3xl border border-[#ECE6DC] p-6 sm:p-8 shadow-sm space-y-6">
-        {saved && (
-          <div className="p-3 bg-emerald-50 text-emerald-800 text-xs font-bold rounded-xl border border-emerald-200 text-center flex items-center justify-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>Pengaturan kurir dan tarif pengiriman berhasil disimpan!</span>
-          </div>
-        )}
-
-        <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-[#ECE6DC] pb-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#14191F]">Daftar Ekspedisi &amp; Tarif</h4>
-            <span className="text-[11px] text-[#7A8B99] font-medium">{carriers.length} opsi terdaftar</span>
-          </div>
-
-          {carriers.length === 0 ? (
-            <div className="py-12 text-center space-y-3 bg-[#FAF8F5] rounded-2xl border border-dashed border-[#DDD5C7]">
-              <Truck className="w-8 h-8 text-[#A8B5C2] mx-auto" />
-              <p className="text-xs text-[#7A8B99]">Belum ada ekspedisi atau kurir yang didaftarkan.</p>
-              <button
-                type="button"
-                onClick={handleResetDefaults}
-                className="px-4 py-2 rounded-full bg-[#5C7489] text-white text-xs font-bold hover:bg-[#485C6E] transition-colors inline-flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Muat Opsi Kurir Standar</span>
-              </button>
-            </div>
-          ) : (
-            <div className="divide-y divide-[#F0EBE3]">
-              {carriers.filter(Boolean).map((sc, idx) => (
-                <div key={idx} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <input
-                      type="checkbox"
-                      id={`carrier-${idx}`}
-                      checked={Boolean(sc?.active)}
-                      onChange={() => handleToggleActive(idx)}
-                      className="w-4 h-4 rounded text-[#5C7489] focus:ring-0 cursor-pointer"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <input
-                        type="text"
-                        value={sc?.name || ''}
-                        onChange={(e) => handleNameChange(idx, e.target.value)}
-                        className="w-full bg-transparent border-b border-transparent hover:border-[#DDD5C7] focus:border-[#5C7489] focus:bg-[#FAF8F5] px-1 py-0.5 rounded font-bold text-[#14191F] text-xs focus:outline-none"
-                      />
-                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full inline-block mt-1 ${
-                        sc?.active ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'
-                      }`}>
-                        {sc?.active ? 'Aktif' : 'Non-aktif'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-center pl-7 sm:pl-0">
-                    <span className="text-[#7A8B99] font-medium text-[11px]">Tarif:</span>
-                    <div className="relative">
-                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#7A8B99]">Rp</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="500"
-                        value={typeof sc?.fee === 'number' ? sc.fee : 0}
-                        onChange={(e) => handleFeeChange(idx, Number(e.target.value))}
-                        className="w-28 pl-7 pr-2.5 py-1.5 rounded-lg border border-[#DDD5C7] text-xs font-bold text-right bg-[#FAF8F5] focus:outline-none focus:border-[#5C7489]"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteCarrier(idx)}
-                      className="p-1.5 text-[#A8B5C2] hover:text-red-500 transition-colors rounded-lg hover:bg-red-50"
-                      title="Hapus Ekspedisi"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <span
+            className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
+              hasApiKey
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'bg-amber-50 text-amber-800 border border-amber-200'
+            }`}
+          >
+            {hasApiKey ? 'API Key Terpasang' : 'Belum Diisi'}
+          </span>
         </div>
 
-        <div className="pt-4 border-t border-[#ECE6DC] flex items-center justify-between">
-          <span className="text-[11px] text-[#7A8B99]">
-            Perubahan tarif kurir akan tersimpan ke database studio.
-          </span>
+        {/* API Key */}
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-[#44505C] flex items-center gap-1.5">
+            <KeyRound className="w-3.5 h-3.5 text-[#5C7489]" />
+            <span>Biteship API Key</span>
+          </label>
+          {hasApiKey && (
+            <div className="text-[11px] text-[#556473] bg-[#FAF8F5] border border-[#E8E2D7] rounded-xl px-3.5 py-2 font-mono">
+              Aktif: {maskedApiKey}
+            </div>
+          )}
+          <input
+            type="password"
+            value={newApiKey}
+            onChange={(e) => setNewApiKey(e.target.value)}
+            placeholder={
+              hasApiKey
+                ? 'Kosongkan jika tidak ingin mengganti API Key'
+                : 'Tempel biteship_live.eyJ...'
+            }
+            className="w-full h-11 px-4 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-mono focus:outline-none focus:border-[#5C7489]"
+          />
+        </div>
+
+        {/* Origin & Weight */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#44505C] mb-1.5 flex items-center gap-1">
+              <MapPin className="w-3.5 h-3.5 text-[#5C7489]" />
+              <span>Kode Pos Asal *</span>
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={5}
+              required
+              value={originPostalCode}
+              onChange={(e) => setOriginPostalCode(e.target.value.replace(/\D/g, '').slice(0, 5))}
+              className="w-full h-11 px-4 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-mono focus:outline-none focus:border-[#5C7489]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#44505C] mb-1.5">
+              Berat Default (gram)
+            </label>
+            <input
+              type="number"
+              min={50}
+              max={30000}
+              required
+              value={defaultWeightGrams}
+              onChange={(e) => setDefaultWeightGrams(e.target.value)}
+              className="w-full h-11 px-4 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-mono focus:outline-none focus:border-[#5C7489]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#44505C] mb-1.5">
+              Label Lokasi Gudang
+            </label>
+            <input
+              type="text"
+              value={originAreaName}
+              onChange={(e) => setOriginAreaName(e.target.value)}
+              className="w-full h-11 px-4 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
+            />
+          </div>
+        </div>
+
+        {/* Active Couriers */}
+        <div className="space-y-2.5">
+          <label className="block text-xs font-semibold text-[#44505C]">
+            Kurir Ekspedisi Aktif ({selectedCouriers.length} dipilih)
+          </label>
+          <div className="flex flex-wrap gap-2">
+            {AVAILABLE_COURIERS.map((c) => {
+              const active = selectedCouriers.includes(c.code);
+              return (
+                <button
+                  key={c.code}
+                  type="button"
+                  onClick={() => toggleCourier(c.code)}
+                  className={`h-9 px-4 rounded-full text-xs font-semibold border transition-all ${
+                    active
+                      ? 'bg-[#14191F] text-white border-[#14191F]'
+                      : 'bg-[#FAF8F5] text-[#556473] border-[#DDD5C7] hover:border-[#8BA1B4]'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="pt-4 border-t border-[#F0EBE3] flex justify-end">
           <button
             type="submit"
-            className="px-6 py-2.5 rounded-full bg-[#14191F] text-white text-xs font-bold hover:bg-[#5C7489] transition-colors flex items-center gap-1.5 shadow-md"
+            disabled={saving}
+            className="h-10 px-6 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-colors disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
-            <span>Simpan Pengaturan Pengiriman</span>
+            <span>{saving ? 'Menyimpan...' : 'Simpan Pengaturan Ongkir'}</span>
           </button>
         </div>
       </form>
+
+      {/* Live Connection Tester */}
+      <div className="bg-white rounded-3xl border border-[#ECE6DC] p-6 sm:p-8 shadow-2xs space-y-4">
+        <div className="flex items-center gap-2.5">
+          <FlaskConical className="w-4 h-4 text-[#5C7489]" />
+          <h3 className="text-sm font-bold text-[#14191F]">Tes Cek Ongkir Langsung</h3>
+        </div>
+        <p className="text-xs text-[#6C7E8E]">
+          Uji koneksi API Biteship dari kode pos asal <strong>{originPostalCode}</strong> ke kode pos tujuan contoh.
+        </p>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={5}
+            value={testPostal}
+            onChange={(e) => setTestPostal(e.target.value.replace(/\D/g, '').slice(0, 5))}
+            placeholder="Kode pos tujuan (cth: 12190)"
+            className="sm:w-56 h-10 px-4 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-mono"
+          />
+          <button
+            type="button"
+            onClick={handleTestRates}
+            disabled={testing || testPostal.length !== 5}
+            className="h-10 px-5 rounded-full bg-[#EDF3F7] hover:bg-[#DCE7F0] border border-[#C5D5E2] text-[#3E5161] text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${testing ? 'animate-spin' : ''}`} />
+            <span>{testing ? 'Mengecek...' : 'Jalankan Tes Ongkir'}</span>
+          </button>
+        </div>
+
+        {testResult && (
+          <div
+            className={`p-4 rounded-2xl border text-xs space-y-2 ${
+              testResult.ok
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            <div className="flex items-start gap-2 font-semibold">
+              {testResult.ok ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              )}
+              <span>{testResult.message}</span>
+            </div>
+
+            {testResult.rates && testResult.rates.length > 0 && (
+              <div className="pt-2 space-y-1.5 border-t border-emerald-200/70">
+                {testResult.rates.map((r, i) => (
+                  <div key={i} className="flex items-center justify-between text-xs">
+                    <span>
+                      {r.courierName} — {r.serviceName} ({r.duration})
+                    </span>
+                    <strong className="font-mono">{formatRupiah(r.price)}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

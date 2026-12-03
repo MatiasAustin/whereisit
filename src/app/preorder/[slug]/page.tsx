@@ -21,6 +21,7 @@ import {
 import CheckoutPaymentNotice from '@/components/checkout/CheckoutPaymentNotice';
 import ShippingRateSelector, {
   SelectedShippingRate,
+  StructuredAddress,
 } from '@/components/checkout/ShippingRateSelector';
 
 export default function DynamicProductPreorderPage() {
@@ -38,6 +39,7 @@ export default function DynamicProductPreorderPage() {
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [selectedShipping, setSelectedShipping] = useState<SelectedShippingRate | null>(null);
+  const [structuredAddress, setStructuredAddress] = useState<StructuredAddress | null>(null);
   const [customer, setCustomer] = useState({
     fullName: '',
     email: '',
@@ -76,6 +78,8 @@ export default function DynamicProductPreorderPage() {
     try {
       const subtotal = product.price * quantity;
       const shippingFee = selectedShipping?.price || 0;
+      const finalAddress = structuredAddress?.fullAddress || customer.address;
+      const finalCity = structuredAddress?.regency || customer.city;
       const res = await fetch('/api/payments/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -83,7 +87,9 @@ export default function DynamicProductPreorderPage() {
           orderType: 'store-order',
           customer: {
             ...customer,
-            postalCode: selectedShipping?.postalCode || '',
+            address: finalAddress,
+            city: finalCity,
+            postalCode: structuredAddress?.postalCode || selectedShipping?.postalCode || '',
           },
           items: [
             {
@@ -420,39 +426,14 @@ export default function DynamicProductPreorderPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-medium text-[#44505C] mb-1">Email *</label>
-                  <input
-                    type="email"
-                    required
-                    value={customer.email}
-                    onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#44505C] mb-1">Kota *</label>
-                  <input
-                    type="text"
-                    required
-                    value={customer.city}
-                    onChange={(e) => setCustomer({ ...customer, city: e.target.value })}
-                    className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-sm"
-                  />
-                </div>
-              </div>
-
               <div>
-                <label className="block text-xs font-medium text-[#44505C] mb-1">
-                  Alamat Pengiriman *
-                </label>
-                <textarea
-                  rows={2}
+                <label className="block text-xs font-medium text-[#44505C] mb-1">Email *</label>
+                <input
+                  type="email"
                   required
-                  value={customer.address}
-                  onChange={(e) => setCustomer({ ...customer, address: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DDD5C7] text-sm"
+                  value={customer.email}
+                  onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
+                  className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-sm"
                 />
               </div>
 
@@ -460,8 +441,10 @@ export default function DynamicProductPreorderPage() {
                 itemName={product.name}
                 itemValue={total}
                 weightGrams={Math.max(100, quantity * 100)}
+                required={true}
                 selectedRate={selectedShipping}
                 onSelectRate={setSelectedShipping}
+                onAddressChange={setStructuredAddress}
               />
 
               <div className="p-4 rounded-2xl bg-white border border-[#E8E2D7] space-y-1.5">

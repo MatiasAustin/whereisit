@@ -27,6 +27,7 @@ import {
 import CheckoutPaymentNotice from '@/components/checkout/CheckoutPaymentNotice';
 import ShippingRateSelector, {
   SelectedShippingRate,
+  StructuredAddress,
 } from '@/components/checkout/ShippingRateSelector';
 
 interface MayarCheckoutModalProps {
@@ -58,6 +59,7 @@ export default function MayarCheckoutModal({
   const [txForm, setTxForm] = useState<TransactionFormConfig>(DEFAULT_STRAVA_TRANSACTION_FORM);
   const [txAnswers, setTxAnswers] = useState<Record<string, string>>({});
   const [selectedShipping, setSelectedShipping] = useState<SelectedShippingRate | null>(null);
+  const [structuredAddress, setStructuredAddress] = useState<StructuredAddress | null>(null);
 
   const [createdOrder, setCreatedOrder] = useState<{
     orderId: string;
@@ -173,14 +175,24 @@ export default function MayarCheckoutModal({
     setLoading(true);
 
     try {
-      // Validate Transaction Form if required
+      const isAddressQuestion = (label: string) => {
+        const low = label.toLowerCase();
+        return low === 'address' || low === 'alamat' || low.includes('alamat pengiriman');
+      };
+
+      // Validate Transaction Form if required (address is validated via cascading dropdown section)
       if (txForm.required) {
         for (const f of txForm.fields) {
+          if (isAddressQuestion(f.label)) continue;
           const val = (txAnswers[f.id] || '').trim();
           if (!val) {
             throw new Error(`Mohon lengkapi "${f.label}" terlebih dahulu.`);
           }
         }
+      }
+
+      if (!structuredAddress?.fullAddress || !structuredAddress.detail) {
+        throw new Error('Mohon lengkapi alamat pengiriman (Provinsi, Kab/Kota, Kecamatan, Desa, dan Detail No. Rumah).');
       }
 
       // Extract standard customer contact fields smartly from Transaction Form answers
@@ -198,11 +210,15 @@ export default function MayarCheckoutModal({
         findAnswer(['email', 'e-mail']) || customer.email || '';
       const resolvedPhone =
         findAnswer(['whatsapp', 'wa', 'hp', 'phone', 'telepon']) || customer.phone || '';
-      const resolvedAddress =
-        findAnswer(['address', 'alamat']) || customer.address || '';
+      const resolvedAddress = structuredAddress.fullAddress;
 
       const formattedFormNotes = txForm.fields
-        .map((f) => `${f.label}: ${(txAnswers[f.id] || '-').trim()}`)
+        .map((f) => {
+          const val = isAddressQuestion(f.label)
+            ? resolvedAddress
+            : (txAnswers[f.id] || '-').trim();
+          return `${f.label}: ${val}`;
+        })
         .join('\n');
 
       const endpoint =
@@ -219,13 +235,16 @@ export default function MayarCheckoutModal({
             email: resolvedEmail,
             phone: resolvedPhone,
             address: resolvedAddress,
-            city: shippingRegion,
+            city: structuredAddress.regency || shippingRegion,
+            postalCode: structuredAddress.postalCode || selectedShipping?.postalCode || '',
             notes: formattedFormNotes,
           },
           transactionFormAnswers: txForm.fields.map((f) => ({
             id: f.id,
             label: f.label,
-            value: (txAnswers[f.id] || '').trim(),
+            value: isAddressQuestion(f.label)
+              ? resolvedAddress
+              : (txAnswers[f.id] || '').trim(),
           })),
           variationId: selectedVarId,
           shippingRegion,
@@ -479,7 +498,16 @@ export default function MayarCheckoutModal({
               </div>
 
               <div className="space-y-3.5">
-                {txForm.fields.map((field) => {
+                {txForm.fields
+                  .filter((field) => {
+                    const low = field.label.toLowerCase();
+                    return !(
+                      low === 'address' ||
+                      low === 'alamat' ||
+                      low.includes('alamat pengiriman')
+                    );
+                  })
+                  .map((field) => {
                   const val = txAnswers[field.id] || '';
                   const isEmail = field.label.toLowerCase().includes('email');
                   const isPhone =
@@ -571,13 +599,15 @@ export default function MayarCheckoutModal({
               </div>
             </div>
 
-            {/* 3. Real-Time Biteship Shipping Calculator */}
+            {/* 3. Dynamic Cascading Address & Auto Shipping Calculator */}
             <ShippingRateSelector
               itemName={currentVariation.name}
               itemValue={currentPrice}
               weightGrams={100}
+              required={true}
               selectedRate={selectedShipping}
               onSelectRate={setSelectedShipping}
+              onAddressChange={setStructuredAddress}
             />
 
             {/* Total Summary */}
