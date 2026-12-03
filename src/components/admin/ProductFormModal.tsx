@@ -131,7 +131,7 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
       setWeight('400 g');
       setLayerResolution('0.12mm Ultra-Fine Adaptive Layering');
       setColorOptions(['Slate Dusty Blue', 'Bone Alabaster']);
-      setImages(['https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1000&q=80']);
+      setImages([]);
       setStock(10);
       setFeatured(false);
       setIsPreorder(false);

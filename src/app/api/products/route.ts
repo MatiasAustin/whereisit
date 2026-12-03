@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       weight: body.weight || '350g',
       layerResolution: body.layerResolution || '0.12mm Precision Profile',
       colorOptions: body.colorOptions && body.colorOptions.length ? body.colorOptions : ['Slate Blue', 'Bone Alabaster'],
-      images: body.images && body.images.length ? body.images : ['https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1000&q=80'],
+      images: Array.isArray(body.images) ? body.images.filter(Boolean) : [],
       featured: Boolean(body.featured),
       stock: body.stock !== undefined ? Number(body.stock) : 10,
       status: body.status || 'ACTIVE',

@@ -60,8 +60,7 @@ export default function CatalogSection({ products, loading }: CatalogSectionProp
               const isPO = isProductPreorder(product);
               const poDays = getProductPreorderDays(product);
               const poUrl = getProductPreorderUrl(product);
-              const coverImage =
-                product.images?.[0] || '/images/strava-keychain/keychain-04.jpg';
+              const coverImage = product.images?.[0] || '';
 
               return (
                 <div
@@ -69,13 +68,17 @@ export default function CatalogSection({ products, loading }: CatalogSectionProp
                   className="group bg-white rounded-3xl border border-[#ECE6DC] p-4 sm:p-5 flex flex-col justify-between transition-all hover:shadow-md hover:-translate-y-0.5"
                 >
                   <div className="space-y-4">
-                    <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#14191F]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={coverImage}
-                        alt={product.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
+                    <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#14191F] flex items-center justify-center">
+                      {coverImage ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={coverImage}
+                          alt={product.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      ) : (
+                        <Package className="w-10 h-10 text-[#5C7489]/60" />
+                      )}
                       <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
                         {isPO ? (
                           <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#14191F]/90 text-white backdrop-blur-sm">

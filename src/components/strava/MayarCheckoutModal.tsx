@@ -152,8 +152,8 @@ export default function MayarCheckoutModal({
   const currentVariation =
     availableVariations.find((v) => v.id === selectedVarId) || availableVariations[0];
   const currentPrice = mediaPrices[currentVariation.id] ?? currentVariation.price;
-  const currentShippingFee = CLICKY_SHIPPING_RATES[shippingRegion] || 16000;
-  const currentTotal = currentPrice + currentShippingFee;
+  const currentShippingFee = 0;
+  const currentTotal = currentPrice;
 
   const handleCopyOrderId = (idToCopy: string) => {
     try {
@@ -567,64 +567,19 @@ export default function MayarCheckoutModal({
               </div>
             </div>
 
-            {/* 3. Wilayah Pengiriman */}
-            <div className="space-y-3 pt-2 border-t border-[#ECE6DC]">
-              <span className="block text-xs font-semibold uppercase tracking-wider text-[#556473]">
-                3. Wilayah Pengiriman
-              </span>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShippingRegion('Jabodetabek')}
-                  className={`p-4 rounded-2xl border text-left transition-all flex items-center justify-between ${
-                    shippingRegion === 'Jabodetabek'
-                      ? 'border-[#5C7489] bg-[#EDF3F7] ring-1 ring-[#5C7489]'
-                      : 'border-[#E8E2D7] bg-white hover:border-[#8BA1B4]'
-                  }`}
-                >
-                  <div>
-                    <span className="font-semibold text-sm text-[#14191F] flex items-center gap-1.5">
-                      <MapPin className="w-4 h-4 text-[#5C7489]" />
-                      <span>Jabodetabek</span>
-                    </span>
-                    <span className="text-xs text-[#556473] block mt-0.5">
-                      Jakarta, Bogor, Depok, Tangerang, Bekasi
-                    </span>
-                  </div>
-                  <span className="text-sm font-bold text-[#14191F]">Rp16.000</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShippingRegion('Luar Jabodetabek')}
-                  className={`p-4 rounded-2xl border text-left transition-all flex items-center justify-between ${
-                    shippingRegion === 'Luar Jabodetabek'
-                      ? 'border-[#5C7489] bg-[#EDF3F7] ring-1 ring-[#5C7489]'
-                      : 'border-[#E8E2D7] bg-white hover:border-[#8BA1B4]'
-                  }`}
-                >
-                  <div>
-                    <span className="font-semibold text-sm text-[#14191F] flex items-center gap-1.5">
-                      <MapPin className="w-4 h-4 text-[#5C7489]" />
-                      <span>Luar Jabodetabek</span>
-                    </span>
-                    <span className="text-xs text-[#556473] block mt-0.5">
-                      Seluruh kota lain di Indonesia
-                    </span>
-                  </div>
-                  <span className="text-sm font-bold text-[#14191F]">Rp20.000</span>
-                </button>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white border border-[#E8E2D7] text-sm flex items-center justify-between">
-                <span className="text-[#556473]">
-                  {currentVariation.name} + Ongkir ({shippingRegion})
+            {/* Total Summary */}
+            <div className="space-y-2 pt-2 border-t border-[#ECE6DC]">
+              <div className="p-4 rounded-2xl bg-white border border-[#E8E2D7] text-sm flex items-center justify-between gap-3">
+                <span className="text-[#556473] font-medium">
+                  {currentVariation.name}
                 </span>
-                <span className="font-black text-base text-[#14191F]">
+                <span className="font-black text-base text-[#14191F] font-mono">
                   {formatRupiah(currentTotal)}
                 </span>
               </div>
+              <p className="text-[11px] text-[#7A8B99] px-1">
+                * Belum termasuk ongkos kirim. Estimasi ongkir sesuai kecamatan tujuan (dari Kab. Karawang) akan dikonfirmasi sebelum pengiriman.
+              </p>
             </div>
 
             {/* Submit */}

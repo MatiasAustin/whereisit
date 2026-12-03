@@ -174,15 +174,19 @@ export default function StravaKeychainLandingPage() {
                   </div>
 
                   <div className="aspect-square rounded-2xl overflow-hidden bg-[#182027]">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={mediaConfig?.heroImage || '/images/strava-keychain/keychain-04.jpg'}
-                      alt={STRAVA_PRODUCT_CONFIG.name}
-                      width={1024}
-                      height={1024}
-                      fetchPriority="high"
-                      className="w-full h-full object-cover object-center"
-                    />
+                    {mediaConfig?.heroImage ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={mediaConfig.heroImage}
+                        alt={STRAVA_PRODUCT_CONFIG.name}
+                        width={1024}
+                        height={1024}
+                        fetchPriority="high"
+                        className="w-full h-full object-cover object-center"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-[#1C242C] animate-pulse" />
+                    )}
                   </div>
                 </div>
               </div>

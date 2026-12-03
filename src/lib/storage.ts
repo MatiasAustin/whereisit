@@ -2572,6 +2572,21 @@ export async function updateStravaMediaConfig(
 
   writeJsonFile(STRAVA_MEDIA_FILE, cleanedUpdated);
 
+  // Also sync heroImage to prod-strava-keychain in Supabase products table so catalog & admin list always show real uploaded photo
+  if (supabase && cleanedUpdated.heroImage) {
+    try {
+      await supabase
+        .from('products')
+        .update({
+          images: [cleanedUpdated.heroImage],
+          updated_at: cleanedUpdated.updatedAt,
+        })
+        .eq('id', 'prod-strava-keychain');
+    } catch (syncProdErr) {
+      console.warn('Could not sync heroImage to products table:', syncProdErr);
+    }
+  }
+
   // Cross-sync heroImage to store settings if heroImage was changed
   if (updates.heroImage) {
     try {

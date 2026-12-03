@@ -45,27 +45,21 @@ export default function Hero({ onGoToLineup, storeSettings, featuredProduct }: H
 
   const heroMainLink = content?.heroMainLink?.trim() || defaultProductLink;
   const heroMainImage =
-    content?.heroMainImage?.trim() ||
-    featuredProduct?.images?.[0] ||
-    '/images/strava-keychain/keychain-04.jpg';
+    content?.heroMainImage?.trim() || featuredProduct?.images?.[0] || '';
   const heroMainLabel =
     content?.heroMainLabel?.trim() ||
     featuredProduct?.name ||
     'WhereIsIt Studio';
   const heroMainPrice =
     content?.heroMainPrice?.trim() ||
-    (featuredProduct ? `Mulai ${formatRupiah(featuredProduct.price)}` : 'Mulai Rp119.000');
+    (featuredProduct ? `Mulai ${formatRupiah(featuredProduct.price)}` : '');
 
   const shortcut1Title = content?.heroShortcut1Title?.trim() || 'Lihat Katalog';
   const shortcut1Image =
-    content?.heroShortcut1Image?.trim() ||
-    featuredProduct?.images?.[1] ||
-    '/images/strava-keychain/keychain-05.jpg';
+    content?.heroShortcut1Image?.trim() || featuredProduct?.images?.[1] || '';
   const shortcut2Title = content?.heroShortcut2Title?.trim() || 'Segera Hadir';
   const shortcut2Image =
-    content?.heroShortcut2Image?.trim() ||
-    featuredProduct?.images?.[2] ||
-    '/images/strava-keychain/keychain-06.jpg';
+    content?.heroShortcut2Image?.trim() || featuredProduct?.images?.[2] || '';
 
   return (
     <section className="relative pt-10 pb-20 md:pt-14 md:pb-28 overflow-hidden">
@@ -144,15 +138,19 @@ export default function Hero({ onGoToLineup, storeSettings, featuredProduct }: H
               aria-label={`Lihat ${heroMainLabel}`}
             >
               <div className="relative w-full h-full rounded-3xl overflow-hidden shadow-xl transition-transform duration-500 group-hover:scale-[1.01] bg-[#14191F]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={heroMainImage}
-                  alt={heroMainLabel}
-                  width={1024}
-                  height={1024}
-                  fetchPriority="high"
-                  className="w-full h-full object-cover object-center"
-                />
+                {heroMainImage ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={heroMainImage}
+                    alt={heroMainLabel}
+                    width={1024}
+                    height={1024}
+                    fetchPriority="high"
+                    className="w-full h-full object-cover object-center"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-[#1C242C] to-[#14191F]" />
+                )}
 
                 <div className="absolute bottom-5 left-5 right-5 bg-[#14191F]/90 backdrop-blur-md text-white px-5 py-3.5 rounded-2xl flex items-center justify-between gap-4 border border-white/10">
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -173,14 +171,18 @@ export default function Hero({ onGoToLineup, storeSettings, featuredProduct }: H
               className="flex-1 group block bg-white rounded-3xl overflow-hidden p-3.5 transition-all hover:-translate-y-0.5 shadow-xs border border-[#E8E2D7]"
             >
               <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-[#14191F]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={shortcut1Image}
-                  alt={shortcut1Title}
-                  width={1024}
-                  height={1024}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
+                {shortcut1Image ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={shortcut1Image}
+                    alt={shortcut1Title}
+                    width={1024}
+                    height={1024}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-[#1C242C] to-[#14191F]" />
+                )}
               </div>
               <div className="flex items-center justify-between px-1">
                 <span className="text-sm font-semibold text-[#14191F] truncate">{shortcut1Title}</span>
@@ -196,14 +198,18 @@ export default function Hero({ onGoToLineup, storeSettings, featuredProduct }: H
               className="flex-1 group block text-left bg-white rounded-3xl overflow-hidden p-3.5 transition-all hover:-translate-y-0.5 shadow-xs border border-[#E8E2D7]"
             >
               <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-[#14191F]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={shortcut2Image}
-                  alt={shortcut2Title}
-                  width={1023}
-                  height={1023}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
+                {shortcut2Image ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={shortcut2Image}
+                    alt={shortcut2Title}
+                    width={1023}
+                    height={1023}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-[#1C242C] to-[#14191F]" />
+                )}
               </div>
               <div className="flex items-center justify-between px-1">
                 <span className="text-sm font-semibold text-[#14191F] truncate">{shortcut2Title}</span>

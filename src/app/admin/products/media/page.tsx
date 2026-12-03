@@ -354,11 +354,12 @@ function ProductMediaManagerContent() {
 
   const addImageSlot = () => {
     if (!preorderConfig) return;
+    const newId = `img-${Date.now()}`;
     setPreorderConfig({
       ...preorderConfig,
       gallery: [
         {
-          id: `img-${Date.now()}`,
+          id: newId,
           type: 'image',
           title: `Foto ${selectedProduct?.name || 'Produk'}`,
           caption: 'Foto studio resmi WhereIsIt',
@@ -370,15 +371,22 @@ function ProductMediaManagerContent() {
       ],
     });
     showSuccess('Slot foto baru ditambahkan di urutan #1.');
+    setTimeout(() => {
+      document.getElementById(`gallery-item-${newId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 80);
   };
 
   const addVideoSlot = () => {
     if (!preorderConfig) return;
+    const newId = `vid-${Date.now()}`;
     setPreorderConfig({
       ...preorderConfig,
       gallery: [
         {
-          id: `vid-${Date.now()}`,
+          id: newId,
           type: 'video',
           title: `Video ${selectedProduct?.name || 'Produk'}`,
           caption: 'Video detail produk WhereIsIt.',
@@ -392,6 +400,12 @@ function ProductMediaManagerContent() {
       ],
     });
     showSuccess('Slot video baru ditambahkan di urutan #1. Silakan upload file video atau tempel URL.');
+    setTimeout(() => {
+      document.getElementById(`gallery-item-${newId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 80);
   };
 
   const detectLocalVideoRatio = (file: File): Promise<{ ratio: VideoRatioOption; format: VideoFormatOption }> => {
@@ -825,7 +839,8 @@ function ProductMediaManagerContent() {
                 return (
                   <div
                     key={item.id}
-                    className="p-5 rounded-3xl bg-[#FAF8F5] border border-[#E8E2D7] space-y-4"
+                    id={`gallery-item-${item.id}`}
+                    className="p-5 rounded-3xl bg-[#FAF8F5] border border-[#E8E2D7] space-y-4 scroll-mt-24"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8E2D7]">
                       <div className="flex items-center gap-2">
@@ -1324,6 +1339,42 @@ function ProductMediaManagerContent() {
               <Plus className="w-4 h-4" />
               <span>Tambah Produk Baru</span>
             </Link>
+          </div>
+        </div>
+      )}
+      {/* Floating Action Bar (Always accessible while scrolling) */}
+      {selectedProduct && (
+        <div className="sticky bottom-4 z-30 flex justify-end pointer-events-none">
+          <div className="pointer-events-auto inline-flex flex-wrap items-center gap-2 p-2 pl-3 rounded-full bg-white/95 backdrop-blur-md border border-[#DDD5C7] shadow-xl">
+            {isProductPreorder(selectedProduct) && (
+              <Link
+                href={getProductPreorderUrl(selectedProduct)}
+                target="_blank"
+                className="h-9 px-3.5 rounded-full bg-[#EDF3F7] border border-[#C5D5E2] text-xs font-semibold text-[#3E5161] hover:bg-[#5C7489] hover:text-white inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Buka Halaman PO</span>
+                <ExternalLink className="w-3 h-3" />
+              </Link>
+            )}
+
+            <Link
+              href="/admin/products"
+              className="h-9 px-3.5 rounded-full bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-semibold text-[#14191F] hover:bg-[#ECE6DC] inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Package className="w-3.5 h-3.5 text-[#5C7489]" />
+              <span className="hidden sm:inline">Semua Produk</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={isAdvancedPreorder ? handleSavePreorder : handleSaveGeneralProduct}
+              disabled={saving}
+              className="h-9 px-5 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-colors disabled:opacity-40"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+            </button>
           </div>
         </div>
       )}
