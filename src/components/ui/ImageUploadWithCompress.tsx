@@ -14,6 +14,8 @@ interface ImageUploadWithCompressProps {
   aspectRatio?: 'square' | 'video' | 'wide' | 'auto';
   cropPreset?: CropRatioPreset;
   disableCrop?: boolean;
+  /** Open crop editor with the whole image visible (no cutting) – for logos & favicons */
+  fitByDefault?: boolean;
   accept?: string;
   className?: string;
 }
@@ -37,6 +39,7 @@ export default function ImageUploadWithCompress({
   aspectRatio = 'auto',
   cropPreset,
   disableCrop = false,
+  fitByDefault = false,
   accept = 'image/png,image/jpeg,image/webp,image/svg+xml',
   className = '',
 }: ImageUploadWithCompressProps) {
@@ -330,6 +333,7 @@ export default function ImageUploadWithCompress({
         imageSrc={cropSrc}
         fileName={pendingRawFile?.name || 'image.webp'}
         initialPreset={resolveDefaultCropPreset(aspectRatio, cropPreset)}
+        initialFit={fitByDefault}
         compressionOptions={compressionOptions}
         onCancel={closeCropModal}
         onSkipCrop={

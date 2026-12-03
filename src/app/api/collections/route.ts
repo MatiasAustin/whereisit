@@ -1,8 +1,20 @@
 import { NextResponse } from 'next/server';
-import { getCollections, updateCollection } from '@/lib/storage';
+import { cookies } from 'next/headers';
+import {
+  getCollections,
+  createCollection,
+  updateCollection,
+  deleteCollection,
+} from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+
+async function requireAdmin() {
+  const cookieStore = await cookies();
+  const session = cookieStore.get('whereisit_admin_session');
+  return Boolean(session && session.value === 'authenticated');
+}
 
 export async function GET() {
   try {
@@ -13,8 +25,33 @@ export async function GET() {
   }
 }
 
+export async function POST(request: Request) {
+  try {
+    if (!(await requireAdmin())) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const body = await request.json();
+    if (!body.name || !String(body.name).trim()) {
+      return NextResponse.json({ success: false, error: 'Nama koleksi wajib diisi' }, { status: 400 });
+    }
+    const created = await createCollection({
+      name: String(body.name),
+      slug: body.slug ? String(body.slug) : undefined,
+      description: body.description ? String(body.description) : '',
+      image: body.image ? String(body.image) : '',
+      status: body.status === 'ARCHIVED' ? 'ARCHIVED' : 'ACTIVE',
+    });
+    return NextResponse.json({ success: true, data: created }, { status: 201 });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to create collection' }, { status: 500 });
+  }
+}
+
 export async function PATCH(request: Request) {
   try {
+    if (!(await requireAdmin())) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const body = await request.json();
     const { id, ...updates } = body;
     if (!id) {
@@ -27,5 +64,22 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error?.message || 'Failed to update collection' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    if (!(await requireAdmin())) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'ID is required' }, { status: 400 });
+    }
+    await deleteCollection(id);
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error?.message || 'Failed to delete collection' }, { status: 500 });
   }
 }

@@ -4,11 +4,16 @@ import { useEffect } from 'react';
 
 function applyFaviconToHead(faviconUrl?: string) {
   if (typeof document === 'undefined') return;
-  const href = faviconUrl && faviconUrl.trim() ? faviconUrl.trim() : '/logo.svg';
+  const href = faviconUrl && faviconUrl.trim() ? faviconUrl.trim() : '';
 
   const rels = ['icon', 'shortcut icon', 'apple-touch-icon'];
   rels.forEach((rel) => {
-    let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+    const existing = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+    if (!href) {
+      if (existing) existing.remove();
+      return;
+    }
+    let link = existing;
     if (!link) {
       link = document.createElement('link');
       link.rel = rel;

@@ -9,7 +9,7 @@ import DynamicFavicon from '@/components/brand/DynamicFavicon';
 import { getStoreSettings } from '@/lib/storage';
 
 export async function generateMetadata(): Promise<Metadata> {
-  let faviconUrl = '/logo.svg';
+  let faviconUrl = '';
   let storeName = 'WhereIsIt?';
   let tagline =
     'Transforms personal data, achievements, and everyday routines into meaningful physical products. Personal data. Physical products. Meaningful experiences.';
@@ -32,11 +32,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: `${storeName} — 3D Printed Objects & Custom Studio`,
     description: tagline,
-    icons: {
-      icon: faviconUrl,
-      shortcut: faviconUrl,
-      apple: faviconUrl,
-    },
+    ...(faviconUrl
+      ? {
+          icons: {
+            icon: faviconUrl,
+            shortcut: faviconUrl,
+            apple: faviconUrl,
+          },
+        }
+      : {}),
   };
 }
 

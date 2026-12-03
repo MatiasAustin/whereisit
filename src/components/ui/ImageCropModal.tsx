@@ -1,16 +1,18 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { X, ZoomIn, ZoomOut, RotateCcw, Crop, Check, Move } from 'lucide-react';
+import { X, ZoomIn, ZoomOut, RotateCcw, Crop, Check, Move, Maximize } from 'lucide-react';
 import { CompressionOptions } from '@/lib/imageCompression';
 
-export type CropRatioPreset = '1:1' | '4:3' | '16:9' | '4:5' | 'original';
+export type CropRatioPreset = '1:1' | '4:3' | '16:9' | '4:5' | '3:1' | 'original';
 
 interface ImageCropModalProps {
   isOpen: boolean;
   imageSrc: string;
   fileName?: string;
   initialPreset?: CropRatioPreset;
+  /** Start with the whole image visible (no cutting) — ideal for logos & favicons */
+  initialFit?: boolean;
   compressionOptions?: CompressionOptions;
   onCancel: () => void;
   onSkipCrop?: () => void;
@@ -18,11 +20,12 @@ interface ImageCropModalProps {
 }
 
 const RATIO_PRESETS: { id: CropRatioPreset; label: string }[] = [
+  { id: 'original', label: 'Asli (Utuh)' },
   { id: '1:1', label: '1:1 Kotak' },
   { id: '4:3', label: '4:3 Kartu' },
   { id: '16:9', label: '16:9 Banner' },
+  { id: '3:1', label: '3:1 Logo Lebar' },
   { id: '4:5', label: '4:5 Potret' },
-  { id: 'original', label: 'Asli' },
 ];
 
 function getStageDimensions(preset: CropRatioPreset, imgW: number, imgH: number) {
@@ -33,17 +36,19 @@ function getStageDimensions(preset: CropRatioPreset, imgW: number, imgH: number)
       return { boxW: 340, boxH: 255 };
     case '16:9':
       return { boxW: 368, boxH: 207 };
+    case '3:1':
+      return { boxW: 372, boxH: 124 };
     case '4:5':
       return { boxW: 264, boxH: 330 };
     case 'original':
     default: {
       if (!imgW || !imgH) return { boxW: 320, boxH: 240 };
-      const maxW = 360;
+      const maxW = 372;
       const maxH = 300;
       const scale = Math.min(maxW / imgW, maxH / imgH);
       return {
-        boxW: Math.max(120, Math.round(imgW * scale)),
-        boxH: Math.max(120, Math.round(imgH * scale)),
+        boxW: Math.max(60, Math.round(imgW * scale)),
+        boxH: Math.max(60, Math.round(imgH * scale)),
       };
     }
   }
@@ -54,6 +59,7 @@ export default function ImageCropModal({
   imageSrc,
   fileName = 'image.webp',
   initialPreset = '1:1',
+  initialFit = false,
   compressionOptions,
   onCancel,
   onSkipCrop,
@@ -66,9 +72,9 @@ export default function ImageCropModal({
   const [dragging, setDragging] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
+  const fitAppliedRef = useRef(false);
 
   const dragStartRef = useRef({ pointerX: 0, pointerY: 0, startX: 0, startY: 0 });
-  const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -76,6 +82,8 @@ export default function ImageCropModal({
     setZoom(1);
     setOffset({ x: 0, y: 0 });
     setError('');
+    setNaturalSize({ w: 0, h: 0 });
+    fitAppliedRef.current = false;
   }, [isOpen, imageSrc, initialPreset]);
 
   useEffect(() => {
@@ -87,13 +95,31 @@ export default function ImageCropModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onCancel]);
 
-  if (!isOpen || !imageSrc) return null;
-
   const { boxW, boxH } = getStageDimensions(preset, naturalSize.w, naturalSize.h);
+  // "cover" scale: image fills the whole frame (may cut edges)
   const baseScale =
     naturalSize.w > 0 && naturalSize.h > 0
       ? Math.max(boxW / naturalSize.w, boxH / naturalSize.h)
       : 1;
+  // "contain" scale: whole image visible inside frame (no cutting, may add empty margins)
+  const containScale =
+    naturalSize.w > 0 && naturalSize.h > 0
+      ? Math.min(boxW / naturalSize.w, boxH / naturalSize.h)
+      : 1;
+  const containZoom = baseScale > 0 ? containScale / baseScale : 1;
+  const minZoom = Math.min(1, containZoom);
+
+  // Apply "fit whole image" automatically once the image is measured
+  useEffect(() => {
+    if (!isOpen || !initialFit || fitAppliedRef.current) return;
+    if (naturalSize.w > 0 && naturalSize.h > 0) {
+      fitAppliedRef.current = true;
+      setZoom(containZoom);
+      setOffset({ x: 0, y: 0 });
+    }
+  }, [isOpen, initialFit, naturalSize, containZoom]);
+
+  if (!isOpen || !imageSrc) return null;
 
   const dispW = naturalSize.w * baseScale * zoom;
   const dispH = naturalSize.h * baseScale * zoom;
@@ -138,7 +164,7 @@ export default function ImageCropModal({
   };
 
   const handleZoomChange = (nextZoom: number) => {
-    const safeZoom = Math.max(1, Math.min(3, Number(nextZoom.toFixed(2))));
+    const safeZoom = Math.max(minZoom, Math.min(3, Number(nextZoom.toFixed(3))));
     setZoom(safeZoom);
     setOffset((prev) => clampOffset(prev.x, prev.y, safeZoom));
   };
@@ -146,6 +172,11 @@ export default function ImageCropModal({
   const handlePresetChange = (nextPreset: CropRatioPreset) => {
     setPreset(nextPreset);
     setZoom(1);
+    setOffset({ x: 0, y: 0 });
+  };
+
+  const handleFitWhole = () => {
+    setZoom(containZoom);
     setOffset({ x: 0, y: 0 });
   };
 
@@ -166,24 +197,14 @@ export default function ImageCropModal({
         img.src = imageSrc;
       });
 
-      const effectiveScale = baseScale * zoom;
-      const srcX = Math.max(0, ((dispW - boxW) / 2 - clampedX) / effectiveScale);
-      const srcY = Math.max(0, ((dispH - boxH) / 2 - clampedY) / effectiveScale);
-      const srcW = Math.min(naturalSize.w - srcX, boxW / effectiveScale);
-      const srcH = Math.min(naturalSize.h - srcY, boxH / effectiveScale);
-
+      const effectiveScale = baseScale * zoom; // on-screen px per natural px
       const targetMaxW = compressionOptions?.maxWidth || 1200;
       const targetMaxH = compressionOptions?.maxHeight || 1200;
-      const aspect = boxW / boxH;
 
-      let outW = Math.min(Math.round(srcW), targetMaxW);
-      let outH = Math.round(outW / aspect);
-      if (outH > targetMaxH) {
-        outH = targetMaxH;
-        outW = Math.round(outH * aspect);
-      }
-      outW = Math.max(64, outW);
-      outH = Math.max(64, outH);
+      // Output scale factor relative to the on-screen frame; keep original detail but respect max size
+      const k = Math.min(1 / effectiveScale, targetMaxW / boxW, targetMaxH / boxH);
+      const outW = Math.max(16, Math.round(boxW * k));
+      const outH = Math.max(16, Math.round(boxH * k));
 
       const canvas = document.createElement('canvas');
       canvas.width = outW;
@@ -202,7 +223,20 @@ export default function ImageCropModal({
         ctx.fillRect(0, 0, outW, outH);
       }
 
-      ctx.drawImage(img, srcX, srcY, srcW, srcH, 0, 0, outW, outH);
+      // Draw the full image at its on-screen position (works for both cropped and "fit whole image" modes)
+      const destLeft = ((boxW - dispW) / 2 + clampedX) * k;
+      const destTop = ((boxH - dispH) / 2 + clampedY) * k;
+      ctx.drawImage(
+        img,
+        0,
+        0,
+        naturalSize.w,
+        naturalSize.h,
+        destLeft,
+        destTop,
+        dispW * k,
+        dispH * k
+      );
 
       const outputMime = compressionOptions?.outputFormat || 'image/webp';
       const outputExt = outputMime === 'image/png' ? '.png' : '.webp';
@@ -226,13 +260,15 @@ export default function ImageCropModal({
     } catch (err: any) {
       setError(
         err?.message?.includes('Tainted') || err?.name === 'SecurityError'
-          ? 'Gambar dari domain eksternal tidak bisa di-crop ulang langsung. Silakan klik "Ganti Gambar" dan pilih file dari perangkat.'
+          ? 'Gambar dari domain eksternal tidak bisa di-crop ulang langsung. Silakan klik "Ganti" dan pilih file dari perangkat.'
           : err?.message || 'Gagal memproses crop gambar.'
       );
     } finally {
       setProcessing(false);
     }
   };
+
+  const isFitting = Math.abs(zoom - containZoom) < 0.01 && containZoom < 1;
 
   return (
     <div
@@ -256,7 +292,7 @@ export default function ImageCropModal({
             <div>
               <h3 className="text-sm font-bold text-[#14191F]">Atur Posisi &amp; Crop Gambar</h3>
               <p className="text-[11px] text-[#6C7E8E]">
-                Geser gambar untuk memposisikan, lalu atur zoom &amp; rasio bingkai.
+                Geser gambar, atur zoom &amp; rasio bingkai, atau pilih &ldquo;Muat Utuh&rdquo; agar tidak terpotong.
               </p>
             </div>
           </div>
@@ -307,14 +343,21 @@ export default function ImageCropModal({
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              style={{ width: boxW, height: boxH }}
-              className={`relative overflow-hidden rounded-xl border-2 border-white/80 shadow-lg bg-[#0D1116] touch-none ${
+              style={{
+                width: boxW,
+                height: boxH,
+                backgroundImage:
+                  'linear-gradient(45deg,#1b222a 25%,transparent 25%),linear-gradient(-45deg,#1b222a 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1b222a 75%),linear-gradient(-45deg,transparent 75%,#1b222a 75%)',
+                backgroundSize: '16px 16px',
+                backgroundPosition: '0 0, 0 8px, 8px -8px, -8px 0px',
+                backgroundColor: '#0D1116',
+              }}
+              className={`relative overflow-hidden rounded-xl border-2 border-white/80 shadow-lg touch-none ${
                 dragging ? 'cursor-grabbing' : 'cursor-grab'
               }`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                ref={imgRef}
                 src={imageSrc}
                 alt="Crop preview"
                 draggable={false}
@@ -360,7 +403,7 @@ export default function ImageCropModal({
           <div className="flex items-center gap-3 px-1">
             <button
               type="button"
-              onClick={() => handleZoomChange(zoom - 0.15)}
+              onClick={() => handleZoomChange(zoom - 0.1)}
               className="p-2 rounded-xl bg-[#FAF8F5] border border-[#E5DFD4] text-[#44505C] hover:bg-[#ECE6DC]"
               title="Perkecil"
             >
@@ -369,9 +412,9 @@ export default function ImageCropModal({
 
             <input
               type="range"
-              min={1}
+              min={minZoom}
               max={3}
-              step={0.05}
+              step={0.01}
               value={zoom}
               onChange={(e) => handleZoomChange(Number(e.target.value))}
               className="flex-1 accent-[#5C7489] cursor-pointer"
@@ -379,16 +422,30 @@ export default function ImageCropModal({
 
             <button
               type="button"
-              onClick={() => handleZoomChange(zoom + 0.15)}
+              onClick={() => handleZoomChange(zoom + 0.1)}
               className="p-2 rounded-xl bg-[#FAF8F5] border border-[#E5DFD4] text-[#44505C] hover:bg-[#ECE6DC]"
               title="Perbesar"
             >
               <ZoomIn className="w-4 h-4" />
             </button>
 
-            <span className="text-xs font-mono font-semibold text-[#44505C] w-11 text-right">
+            <span className="text-xs font-mono font-semibold text-[#44505C] w-12 text-right">
               {Math.round(zoom * 100)}%
             </span>
+
+            <button
+              type="button"
+              onClick={handleFitWhole}
+              className={`p-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 ${
+                isFitting
+                  ? 'bg-[#14191F] text-white border-[#14191F]'
+                  : 'bg-[#EDF3F7] border-[#C5D5E2] text-[#3E5161] hover:bg-[#DCE7F0]'
+              }`}
+              title="Muat gambar utuh (tidak terpotong)"
+            >
+              <Maximize className="w-4 h-4" />
+              <span className="hidden sm:inline">Muat Utuh</span>
+            </button>
 
             <button
               type="button"

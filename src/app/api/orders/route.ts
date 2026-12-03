@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { getOrders, createOrder, updateOrderStatus, deleteOrder } from '@/lib/storage';
+import { syncPendingOrdersWithMayar } from '@/lib/mayarSync';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET() {
   try {
+    await syncPendingOrdersWithMayar();
     const orders = await getOrders();
     return NextResponse.json({ success: true, data: orders });
   } catch (error) {

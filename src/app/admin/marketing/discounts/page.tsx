@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Discount } from '@/types';
 import { formatRupiah } from '@/lib/utils';
-import { Tag, Plus, Trash2, CheckCircle, Clock, X } from 'lucide-react';
+import { Tag, Plus, Trash2, CheckCircle, Clock, X, Edit2 } from 'lucide-react';
 import { useToast } from '@/lib/toastContext';
 
 export default function DiscountsPage() {
@@ -11,6 +11,7 @@ export default function DiscountsPage() {
   const [discounts, setDiscounts] = useState<Discount[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingDiscount, setEditingDiscount] = useState<Discount | null>(null);
 
   const [formData, setFormData] = useState({
     code: '',
@@ -40,25 +41,62 @@ export default function DiscountsPage() {
     fetchDiscounts();
   }, []);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openCreateModal = () => {
+    setEditingDiscount(null);
+    setFormData({ code: '', type: 'FREE_SHIPPING', value: 0, minPurchase: 0, usageLimit: 100, status: 'ACTIVE' });
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (d: Discount) => {
+    setEditingDiscount(d);
+    setFormData({
+      code: d.code,
+      type: d.type,
+      value: Number(d.value || 0),
+      minPurchase: Number(d.minPurchase || 0),
+      usageLimit: Number(d.usageLimit || 0),
+      status: d.status === 'ACTIVE' ? 'ACTIVE' : 'DISABLED',
+    });
+    setIsModalOpen(true);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const isEdit = Boolean(editingDiscount);
       const res = await fetch('/api/discounts', {
-        method: 'POST',
+        method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(
+          isEdit
+            ? {
+                id: editingDiscount!.id,
+                code: formData.code.toUpperCase().trim(),
+                type: formData.type,
+                value: Number(formData.value || 0),
+                minPurchase: Number(formData.minPurchase || 0),
+                usageLimit: formData.usageLimit ? Number(formData.usageLimit) : undefined,
+                status: formData.status,
+              }
+            : formData
+        ),
       });
       const data = await res.json();
       if (data.success) {
         setIsModalOpen(false);
+        setEditingDiscount(null);
         fetchDiscounts();
-        setFormData({ code: '', type: 'PERCENTAGE', value: 10, minPurchase: 500000, usageLimit: 100, status: 'ACTIVE' });
-        showSuccess(`Kupon diskon "${formData.code}" berhasil dibuat!`);
+        setFormData({ code: '', type: 'FREE_SHIPPING', value: 0, minPurchase: 0, usageLimit: 100, status: 'ACTIVE' });
+        showSuccess(
+          isEdit
+            ? `Kupon diskon "${formData.code}" berhasil diperbarui!`
+            : `Kupon diskon "${formData.code}" berhasil dibuat!`
+        );
       } else {
-        showError('Gagal membuat diskon.');
+        showError(data.error || 'Gagal menyimpan diskon.');
       }
-    } catch (e) {
-      showError('Gagal membuat kupon diskon.');
+    } catch {
+      showError('Gagal menyimpan kupon diskon.');
     }
   };
 
@@ -102,7 +140,7 @@ export default function DiscountsPage() {
         </div>
 
         <button
-          onClick={() => setIsModalOpen(true)}
+          onClick={openCreateModal}
           className="px-4 py-2 rounded-xl bg-[#14191F] text-white text-xs font-bold hover:bg-[#5C7489] transition-colors flex items-center gap-1.5 shadow-md"
         >
           <Plus className="w-4 h-4" />
@@ -165,13 +203,24 @@ export default function DiscountsPage() {
                   </td>
 
                   <td className="px-6 py-4 text-right">
-                    <button
-                      onClick={() => handleDelete(d.id)}
-                      className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
-                      title="Delete Coupon"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="inline-flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(d)}
+                        className="p-1.5 rounded-lg text-[#5C7489] hover:bg-[#EDF3F7] transition-colors"
+                        title="Edit Promo Code"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(d.id)}
+                        className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
+                        title="Delete Coupon"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -185,13 +234,15 @@ export default function DiscountsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="relative w-full max-w-md bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-[#ECE6DC]">
             <div className="flex items-center justify-between border-b border-[#ECE6DC] pb-4 mb-4">
-              <h3 className="text-lg font-bold text-[#14191F]">Create Promo Discount Code</h3>
+              <h3 className="text-lg font-bold text-[#14191F]">
+                {editingDiscount ? `Edit Voucher "${editingDiscount.code}"` : 'Buat Kode Voucher Baru'}
+              </h3>
               <button onClick={() => setIsModalOpen(false)} className="text-[#7A8B99] hover:text-[#14191F]">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreate} className="space-y-4">
+            <form onSubmit={handleSave} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-[#44505C] mb-1">Coupon Code *</label>
                 <input
@@ -281,7 +332,7 @@ export default function DiscountsPage() {
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-[#14191F] text-white text-xs font-bold hover:bg-[#5C7489]"
                 >
-                  Create Code
+                  {editingDiscount ? 'Simpan Perubahan' : 'Buat Voucher'}
                 </button>
               </div>
             </form>

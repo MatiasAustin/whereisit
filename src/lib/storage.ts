@@ -375,19 +375,7 @@ async function autoSeedSupabase(supabase: any) {
       }]);
     }
 
-    // 3. Collections (only seed if table is completely empty)
-    const { count: colCount } = await supabase.from('collections').select('*', { count: 'exact', head: true });
-    if (!colCount || colCount === 0) {
-      await supabase.from('collections').upsert(INITIAL_COLLECTIONS.map(c => ({
-        id: c.id,
-        slug: c.slug,
-        name: c.name,
-        description: c.description,
-        image: c.image,
-        product_count: c.productCount,
-        status: c.status
-      })), { onConflict: 'id' });
-    }
+    // 3. Collections: never seed dummy collections — managed 100% dynamically from admin
 
     // 4. Reviews
     await supabase.from('product_reviews').upsert(INITIAL_REVIEWS.map(r => ({
@@ -974,6 +962,7 @@ export async function deleteOrder(id: string): Promise<boolean> {
 // ---------------- CUSTOMERS ---------------- //
 
 export async function getCustomers(): Promise<Customer[]> {
+  const manualCustomers: Customer[] = [];
   const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
@@ -982,31 +971,114 @@ export async function getCustomers(): Promise<Customer[]> {
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (!error) {
-        if (data && data.length > 0) {
-          return data.map((c: any) => ({
+      if (!error && Array.isArray(data)) {
+        for (const c of data) {
+          manualCustomers.push({
             id: c.id,
-            firstName: c.first_name,
-            lastName: c.last_name,
-            email: c.email,
+            firstName: c.first_name || '',
+            lastName: c.last_name || '',
+            email: c.email || '',
             phone: c.phone || undefined,
-            customerType: c.customer_type,
+            customerType: c.customer_type || 'RETAIL',
             city: c.city || undefined,
             ordersCount: Number(c.orders_count || 0),
             totalSpent: Number(c.total_spent || 0),
             notes: c.notes || undefined,
-            createdAt: c.created_at,
-          }));
-        } else {
-          await autoSeedSupabase(supabase);
-          return INITIAL_CUSTOMERS;
+            createdAt: c.created_at || new Date().toISOString(),
+          });
         }
       }
     } catch (err) {
       console.warn('Supabase customers fetch failed:', err);
     }
   }
-  return readJsonFile<Customer[]>(CUSTOMERS_FILE, INITIAL_CUSTOMERS);
+
+  // Derive real customers dynamically from actual store orders & Strava pre-orders
+  const [orders, stravaOrders] = await Promise.all([
+    getOrders().catch(() => [] as Order[]),
+    getStravaOrders().catch(() => [] as StravaPreOrder[]),
+  ]);
+
+  const byKey = new Map<string, Customer>();
+
+  const upsertBuyer = (buyer: {
+    fullName: string;
+    email?: string;
+    phone?: string;
+    city?: string;
+    spent: number;
+    isPaid: boolean;
+    createdAt: string;
+  }) => {
+    const emailKey = (buyer.email || '').trim().toLowerCase();
+    const phoneKey = (buyer.phone || '').replace(/\D/g, '');
+    const key = emailKey || phoneKey || buyer.fullName.trim().toLowerCase();
+    if (!key) return;
+
+    const parts = (buyer.fullName || 'Customer').trim().split(/\s+/);
+    const firstName = parts[0] || 'Customer';
+    const lastName = parts.slice(1).join(' ');
+
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.ordersCount += 1;
+      if (buyer.isPaid) existing.totalSpent += buyer.spent;
+      if (!existing.phone && buyer.phone) existing.phone = buyer.phone;
+      if (!existing.city && buyer.city) existing.city = buyer.city;
+      if (new Date(buyer.createdAt).getTime() > new Date(existing.createdAt).getTime()) {
+        existing.createdAt = buyer.createdAt;
+      }
+    } else {
+      byKey.set(key, {
+        id: `buyer-${Buffer.from(key).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`,
+        firstName,
+        lastName,
+        email: buyer.email || '-',
+        phone: buyer.phone || undefined,
+        customerType: 'RETAIL',
+        city: buyer.city || undefined,
+        ordersCount: 1,
+        totalSpent: buyer.isPaid ? buyer.spent : 0,
+        createdAt: buyer.createdAt || new Date().toISOString(),
+      });
+    }
+  };
+
+  for (const o of orders) {
+    upsertBuyer({
+      fullName: o.customer?.fullName || 'Customer',
+      email: o.customer?.email,
+      phone: o.customer?.phone,
+      city: o.customer?.city,
+      spent: Number(o.total || 0),
+      isPaid: o.paymentStatus === 'PAID' || o.paymentStatus === 'VERIFIED',
+      createdAt: o.createdAt,
+    });
+  }
+
+  for (const so of stravaOrders) {
+    upsertBuyer({
+      fullName: so.customer?.fullName || 'Customer',
+      email: so.customer?.email,
+      phone: so.customer?.phone,
+      city: so.customer?.city,
+      spent: Number(so.total || so.price || 0),
+      isPaid: so.status !== 'Menunggu Pembayaran' && so.status !== 'Batal',
+      createdAt: so.createdAt,
+    });
+  }
+
+  // Merge any manually added real customers from Supabase customers table
+  for (const mc of manualCustomers) {
+    const key = (mc.email || '').trim().toLowerCase() || (mc.phone || '').replace(/\D/g, '') || mc.id;
+    if (!byKey.has(key)) {
+      byKey.set(key, mc);
+    }
+  }
+
+  return Array.from(byKey.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
 }
 
 export async function createCustomer(customerData: Omit<Customer, 'id' | 'createdAt'>): Promise<Customer> {
@@ -1445,41 +1517,126 @@ export async function addSubscriber(email: string, source: string = 'footer'): P
 }
 
 // ---------------- COLLECTIONS ---------------- //
+// Product membership is stored dynamically on each product as tag "col:<collection-slug>",
+// so no schema change is needed and product counts are always real-time.
 
-export async function getCollections(): Promise<Collection[]> {
+export const COLLECTION_TAG_PREFIX = 'col:';
+
+function countProductsForCollection(products: Product[], slug: string): number {
+  const tag = `${COLLECTION_TAG_PREFIX}${slug}`.toLowerCase();
+  return products.filter((p) =>
+    Array.isArray(p.tags) && p.tags.some((t) => String(t).toLowerCase() === tag)
+  ).length;
+}
+
+async function readRawCollections(): Promise<Collection[]> {
   const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     try {
       const { data, error } = await supabase.from('collections').select('*');
       if (!error) {
-        if (data && data.length > 0) {
-          return data.map((c: any) => ({
-            id: c.id,
-            slug: c.slug,
-            name: c.name,
-            description: c.description || '',
-            image: c.image || '',
-            productCount: Number(c.product_count || 0),
-            status: c.status || 'ACTIVE',
-          }));
-        } else {
-          await autoSeedSupabase(supabase);
-          return INITIAL_COLLECTIONS;
-        }
+        return (data || []).map((c: any) => ({
+          id: c.id,
+          slug: c.slug,
+          name: c.name,
+          description: c.description || '',
+          image: c.image || '',
+          productCount: 0,
+          status: c.status || 'ACTIVE',
+        }));
       }
     } catch (err) {
       console.warn('Supabase collections fetch failed:', err);
     }
   }
-  return readJsonFile<Collection[]>(COLLECTIONS_FILE, INITIAL_COLLECTIONS);
+  return readJsonFile<Collection[]>(COLLECTIONS_FILE, []);
+}
+
+export async function getCollections(): Promise<Collection[]> {
+  const [raw, products] = await Promise.all([readRawCollections(), getProducts()]);
+  return raw.map((c) => ({ ...c, productCount: countProductsForCollection(products, c.slug) }));
+}
+
+export async function createCollection(
+  input: Pick<Collection, 'name'> & Partial<Collection>
+): Promise<Collection> {
+  const baseSlug = (input.slug || input.name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || `koleksi-${Date.now()}`;
+
+  const existing = await readRawCollections();
+  let slug = baseSlug;
+  let n = 2;
+  while (existing.some((c) => c.slug === slug)) {
+    slug = `${baseSlug}-${n++}`;
+  }
+
+  const created: Collection = {
+    id: `col-${Date.now()}`,
+    slug,
+    name: input.name.trim(),
+    description: input.description || '',
+    image: input.image || '',
+    productCount: 0,
+    status: input.status || 'ACTIVE',
+  };
+
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const { error } = await supabase.from('collections').insert({
+      id: created.id,
+      slug: created.slug,
+      name: created.name,
+      description: created.description,
+      image: created.image,
+      product_count: 0,
+      status: created.status,
+    });
+    if (error) throw new Error(formatSupabaseWriteError('collections', error));
+  }
+
+  const list = readJsonFile<Collection[]>(COLLECTIONS_FILE, []);
+  list.unshift(created);
+  writeJsonFile(COLLECTIONS_FILE, list);
+  return created;
+}
+
+export async function deleteCollection(id: string): Promise<boolean> {
+  const all = await readRawCollections();
+  const target = all.find((c) => c.id === id);
+
+  const supabase = await getResolvedSupabaseServerClient();
+  if (supabase) {
+    const { error } = await supabase.from('collections').delete().eq('id', id);
+    if (error) throw new Error(formatSupabaseWriteError('collections', error));
+
+    // Remove the membership tag from all products
+    if (target) {
+      const tag = `${COLLECTION_TAG_PREFIX}${target.slug}`.toLowerCase();
+      const products = await getProducts();
+      for (const p of products) {
+        if (Array.isArray(p.tags) && p.tags.some((t) => String(t).toLowerCase() === tag)) {
+          await updateProduct(p.id, {
+            tags: p.tags.filter((t) => String(t).toLowerCase() !== tag),
+          }).catch(() => {});
+        }
+      }
+    }
+  }
+
+  const list = readJsonFile<Collection[]>(COLLECTIONS_FILE, []);
+  const filtered = list.filter((c) => c.id !== id);
+  if (filtered.length !== list.length) writeJsonFile(COLLECTIONS_FILE, filtered);
+  return true;
 }
 
 export async function updateCollection(id: string, updates: Partial<Collection>): Promise<Collection | null> {
-  const all = await getCollections();
+  const all = await readRawCollections();
   const existing = all.find((c) => c.id === id);
   if (!existing) return null;
 
-  const updated: Collection = { ...existing, ...updates };
+  const updated: Collection = { ...existing, ...updates, id: existing.id };
 
   const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
@@ -1489,14 +1646,14 @@ export async function updateCollection(id: string, updates: Partial<Collection>)
       name: updated.name,
       description: updated.description || '',
       image: updated.image || '',
-      product_count: updated.productCount ?? 0,
+      product_count: 0,
       status: updated.status || 'ACTIVE',
     };
     const { error } = await supabase.from('collections').upsert(dbPayload, { onConflict: 'id' });
     if (error) throw new Error(formatSupabaseWriteError('collections', error));
   }
 
-  const list = readJsonFile<Collection[]>(COLLECTIONS_FILE, INITIAL_COLLECTIONS);
+  const list = readJsonFile<Collection[]>(COLLECTIONS_FILE, []);
   const idx = list.findIndex((c) => c.id === id);
   if (idx !== -1) {
     list[idx] = updated;
@@ -1505,7 +1662,8 @@ export async function updateCollection(id: string, updates: Partial<Collection>)
   }
   writeJsonFile(COLLECTIONS_FILE, list);
 
-  return updated;
+  const products = await getProducts();
+  return { ...updated, productCount: countProductsForCollection(products, updated.slug) };
 }
 
 // ---------------- STORE SETTINGS ---------------- //

@@ -9,12 +9,14 @@ import {
   getReviews,
   getStoreSettings
 } from '@/lib/storage';
+import { syncPendingOrdersWithMayar } from '@/lib/mayarSync';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET() {
   try {
+    await syncPendingOrdersWithMayar();
     const products = await getProducts();
     const orders = await getOrders();
     const stravaOrders = await getStravaOrders();

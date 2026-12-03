@@ -198,7 +198,9 @@ export default function StoreSettingsPage() {
                 value={settings.logoUrl || ''}
                 onChange={(url) => setSettings({ ...settings, logoUrl: url })}
                 label="Upload Navbar Logo (PNG/WebP)"
-                helperText="Transparan PNG/WebP (Auto-compressed, max 800px)"
+                helperText="Transparan PNG/WebP (Auto-compressed, rasio utuh tidak terpotong)"
+                cropPreset="original"
+                fitByDefault={true}
                 compressionOptions={{ maxWidth: 800, maxHeight: 400, quality: 0.9, preserveAlpha: true }}
               />
 
@@ -246,7 +248,9 @@ export default function StoreSettingsPage() {
                   value={settings.footerLogoUrl || ''}
                   onChange={(url) => setSettings({ ...settings, footerLogoUrl: url })}
                   label="Upload Footer Logo (PNG/WebP Putih)"
-                  helperText="Transparan PNG/WebP (Auto-compressed, max 800px)"
+                  helperText="Transparan PNG/WebP (Auto-compressed, rasio utuh tidak terpotong)"
+                  cropPreset="original"
+                  fitByDefault={true}
                   compressionOptions={{ maxWidth: 800, maxHeight: 400, quality: 0.9, preserveAlpha: true }}
                 />
               </div>
@@ -294,9 +298,11 @@ export default function StoreSettingsPage() {
                 value={settings.faviconUrl || ''}
                 onChange={(url) => setSettings({ ...settings, faviconUrl: url })}
                 label="Upload Favicon (PNG/WebP/SVG/ICO)"
-                helperText="Otomatis dikompres & di-resize ke 256×256px transparan"
+                helperText="Otomatis dikompres ke 256×256px transparan (mode Muat Utuh agar tidak terpotong)"
                 accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,.ico"
                 aspectRatio="square"
+                cropPreset="1:1"
+                fitByDefault={true}
                 compressionOptions={{
                   maxWidth: 256,
                   maxHeight: 256,
@@ -314,12 +320,16 @@ export default function StoreSettingsPage() {
                 {/* Simulated browser tab */}
                 <div className="w-full rounded-xl bg-[#E8ECEF] p-2 pb-0 border border-[#D5DCE2]">
                   <div className="inline-flex items-center gap-2 bg-white px-3.5 py-2 rounded-t-lg border border-b-0 border-[#D5DCE2] max-w-full shadow-2xs">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={settings.faviconUrl || '/logo.svg'}
-                      alt="Favicon Preview"
-                      className="w-4 h-4 rounded-xs object-contain shrink-0"
-                    />
+                    {settings.faviconUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={settings.faviconUrl}
+                        alt="Favicon Preview"
+                        className="w-4 h-4 rounded-xs object-contain shrink-0"
+                      />
+                    ) : (
+                      <Globe className="w-4 h-4 text-[#8E9FAA] shrink-0" />
+                    )}
                     <span className="text-xs font-medium text-[#14191F] truncate max-w-[160px]">
                       {settings.storeName || 'WhereIsIt?'} — Studio
                     </span>
@@ -329,12 +339,16 @@ export default function StoreSettingsPage() {
                 {/* App icon / bookmark preview */}
                 <div className="flex items-center gap-3 pt-1">
                   <div className="w-10 h-10 rounded-xl bg-[#F8F6F1] border border-[#E5DFD4] flex items-center justify-center p-1.5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={settings.faviconUrl || '/logo.svg'}
-                      alt="App Icon Preview"
-                      className="w-full h-full object-contain"
-                    />
+                    {settings.faviconUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={settings.faviconUrl}
+                        alt="App Icon Preview"
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <Globe className="w-5 h-5 text-[#8E9FAA]" />
+                    )}
                   </div>
                   <div className="text-left">
                     <p className="text-xs font-semibold text-[#14191F] flex items-center gap-1">
@@ -342,7 +356,7 @@ export default function StoreSettingsPage() {
                       <span>Ikon Tab &amp; Shortcut</span>
                     </p>
                     <p className="text-[11px] text-[#8E9FAA]">
-                      {settings.faviconUrl ? 'Custom favicon aktif' : 'Menggunakan logo.svg bawaan'}
+                      {settings.faviconUrl ? 'Custom favicon aktif' : 'Belum ada favicon diunggah'}
                     </p>
                   </div>
                 </div>
