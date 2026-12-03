@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Truck, RefreshCw, AlertCircle, Check, MapPin } from 'lucide-react';
 import { formatRupiah } from '@/lib/utils';
 
@@ -67,6 +67,7 @@ export default function ShippingRateSelector({
 
   const [detailAddress, setDetailAddress] = useState('');
   const [postalCode, setPostalCode] = useState(selectedRate?.postalCode || '');
+  const autoFilledPostalRef = useRef<string>('');
 
   const [loadingRates, setLoadingRates] = useState(false);
   const [error, setError] = useState('');
@@ -104,7 +105,10 @@ export default function ShippingRateSelector({
     setDistrictId('');
     setVillages([]);
     setVillageId('');
+    setPostalCode('');
+    autoFilledPostalRef.current = '';
     setRates([]);
+    setError('');
     onSelectRate(null);
     if (!provinceId) return;
     fetch(`/api/regions?type=regencies&id=${provinceId}`)
@@ -122,7 +126,10 @@ export default function ShippingRateSelector({
     setDistrictId('');
     setVillages([]);
     setVillageId('');
+    setPostalCode('');
+    autoFilledPostalRef.current = '';
     setRates([]);
+    setError('');
     onSelectRate(null);
     if (!regencyId) return;
     fetch(`/api/regions?type=districts&id=${regencyId}`)
@@ -138,7 +145,10 @@ export default function ShippingRateSelector({
   useEffect(() => {
     setVillages([]);
     setVillageId('');
+    setPostalCode('');
+    autoFilledPostalRef.current = '';
     setRates([]);
+    setError('');
     onSelectRate(null);
     if (!districtId) return;
     fetch(`/api/regions?type=villages&id=${districtId}`)
@@ -221,7 +231,9 @@ export default function ShippingRateSelector({
         }
 
         if (data.destinationPostalCode && !cleanPostal) {
-          setPostalCode(String(data.destinationPostalCode));
+          const resolved = String(data.destinationPostalCode);
+          autoFilledPostalRef.current = resolved;
+          setPostalCode(resolved);
         }
 
         const list = Array.isArray(data.rates) ? data.rates : [];
@@ -247,19 +259,21 @@ export default function ShippingRateSelector({
     [itemName, itemValue, onSelectRate, weightGrams]
   );
 
-  // Auto-calculate shipping when village (or district + regency) is selected
+  // Auto-calculate shipping when village is selected (always resolve fresh postal code for new area)
   useEffect(() => {
     if (selectedVillage && selectedDistrict && selectedRegency) {
+      setPostalCode('');
+      autoFilledPostalRef.current = '';
       const cleanReg = selectedRegency.name.replace(/^(KABUPATEN|KOTA)\s+/i, '');
-      const query = `${selectedDistrict.name}, ${cleanReg}`;
-      fetchRates({ postal: postalCode, query });
+      const query = `${selectedVillage.name}, ${selectedDistrict.name}, ${cleanReg}`;
+      fetchRates({ query });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [villageId]);
 
-  // Also auto-calculate when user finishes typing 5-digit postal code
+  // Also auto-calculate when user manually types a 5-digit postal code
   useEffect(() => {
-    if (postalCode.length === 5) {
+    if (postalCode.length === 5 && postalCode !== autoFilledPostalRef.current) {
       fetchRates({ postal: postalCode });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
