@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { StoreSettings } from '@/types';
-import { Save, Check, Sparkles, AlertCircle, Database, RefreshCw } from 'lucide-react';
+import { Save, Check, Sparkles, AlertCircle, Database, RefreshCw, Globe } from 'lucide-react';
 import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
 import Logo from '@/components/brand/Logo';
 import { useToast } from '@/lib/toastContext';
@@ -47,15 +47,16 @@ export default function StoreSettingsPage() {
     setSaveError(null);
 
     try {
-      // Send only store profile & logo fields so we never re-upload multi-MB homepageContent payloads
+      // Send only store profile & brand identity fields so we never re-upload multi-MB homepageContent payloads
       const payload: Partial<StoreSettings> = {
         storeName: settings.storeName,
         tagline: settings.tagline,
         contactEmail: settings.contactEmail,
         contactPhone: settings.contactPhone,
         studioAddress: settings.studioAddress,
-        logoUrl: settings.logoUrl,
-        footerLogoUrl: settings.footerLogoUrl,
+        logoUrl: settings.logoUrl || '',
+        footerLogoUrl: settings.footerLogoUrl || '',
+        faviconUrl: settings.faviconUrl || '',
       };
 
       const res = await fetch('/api/settings', {
@@ -78,6 +79,15 @@ export default function StoreSettingsPage() {
         try {
           if (typeof window !== 'undefined') {
             localStorage.setItem('whereisit_store_settings_override', JSON.stringify(updated));
+            window.dispatchEvent(
+              new CustomEvent('whereisit:brand-updated', {
+                detail: {
+                  logoUrl: updated.logoUrl,
+                  footerLogoUrl: updated.footerLogoUrl,
+                  faviconUrl: updated.faviconUrl,
+                },
+              })
+            );
           }
         } catch {}
 
@@ -109,10 +119,10 @@ export default function StoreSettingsPage() {
       
       {/* Header */}
       <div>
-        <span className="text-xs uppercase tracking-widest text-[#5C7489] font-bold">Preferences</span>
-        <h1 className="text-2xl font-black text-[#14191F]">Store Profile & Studio Details</h1>
+        <span className="text-xs uppercase tracking-widest text-[#5C7489] font-bold">Identitas Brand &amp; Profil</span>
+        <h1 className="text-2xl font-black text-[#14191F]">Profil Toko, Logo &amp; Favicon</h1>
         <p className="text-xs text-[#6C7E8E] mt-0.5">
-          General studio information, custom logo upload with auto-compression, and operational contacts.
+          Ganti logo header, logo footer/sidebar, favicon tab browser (semua media otomatis terkompresi), dan detail kontak toko.
         </p>
       </div>
 
@@ -249,6 +259,93 @@ export default function StoreSettingsPage() {
                 <p className="text-[11px] text-[#6D8090] text-center">
                   {settings.footerLogoUrl ? 'Custom footer logo (putih/terang) aktif' : 'Menggunakan logo bawaan tema gelap (putih & slate)'}
                 </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Favicon Website (Browser Tab Icon) */}
+          <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E5DFD4] space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-bold text-[#14191F]">3. Favicon Website (Ikon Tab Browser)</h3>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-[#5C7489] font-semibold bg-[#EDF3F7] px-2 py-0.5 rounded-full border border-[#D5E1E9]">
+                    <Sparkles className="w-3 h-3" />
+                    <span>Auto-Compress 256×256</span>
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#7A8B99] mt-0.5">
+                  Tampil di tab browser, bookmark, dan ikon shortcut HP. Disarankan gambar persegi (1:1) format PNG, WebP, SVG, atau ICO.
+                </p>
+              </div>
+              {settings.faviconUrl ? (
+                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full shrink-0">
+                  Favicon Active
+                </span>
+              ) : (
+                <span className="text-[10px] font-semibold text-[#6C7E8E] bg-[#ECE6DC] px-2.5 py-0.5 rounded-full shrink-0">
+                  Default
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+              <ImageUploadWithCompress
+                value={settings.faviconUrl || ''}
+                onChange={(url) => setSettings({ ...settings, faviconUrl: url })}
+                label="Upload Favicon (PNG/WebP/SVG/ICO)"
+                helperText="Otomatis dikompres & di-resize ke 256×256px transparan"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,.ico"
+                aspectRatio="square"
+                compressionOptions={{
+                  maxWidth: 256,
+                  maxHeight: 256,
+                  quality: 0.9,
+                  preserveAlpha: true,
+                  outputFormat: 'image/png',
+                }}
+              />
+
+              <div className="p-4 rounded-xl border border-[#ECE6DC] bg-white flex flex-col items-center justify-center space-y-3">
+                <span className="text-[10px] uppercase tracking-wider font-bold text-[#8E9FAA]">
+                  Live Preview Tab Browser
+                </span>
+
+                {/* Simulated browser tab */}
+                <div className="w-full rounded-xl bg-[#E8ECEF] p-2 pb-0 border border-[#D5DCE2]">
+                  <div className="inline-flex items-center gap-2 bg-white px-3.5 py-2 rounded-t-lg border border-b-0 border-[#D5DCE2] max-w-full shadow-2xs">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={settings.faviconUrl || '/logo.svg'}
+                      alt="Favicon Preview"
+                      className="w-4 h-4 rounded-xs object-contain shrink-0"
+                    />
+                    <span className="text-xs font-medium text-[#14191F] truncate max-w-[160px]">
+                      {settings.storeName || 'WhereIsIt?'} — Studio
+                    </span>
+                  </div>
+                </div>
+
+                {/* App icon / bookmark preview */}
+                <div className="flex items-center gap-3 pt-1">
+                  <div className="w-10 h-10 rounded-xl bg-[#F8F6F1] border border-[#E5DFD4] flex items-center justify-center p-1.5">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={settings.faviconUrl || '/logo.svg'}
+                      alt="App Icon Preview"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div className="text-left">
+                    <p className="text-xs font-semibold text-[#14191F] flex items-center gap-1">
+                      <Globe className="w-3 h-3 text-[#5C7489]" />
+                      <span>Ikon Tab &amp; Shortcut</span>
+                    </p>
+                    <p className="text-[11px] text-[#8E9FAA]">
+                      {settings.faviconUrl ? 'Custom favicon aktif' : 'Menggunakan logo.svg bawaan'}
+                    </p>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

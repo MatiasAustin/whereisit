@@ -5,25 +5,58 @@ import { CartProvider } from '@/lib/cartContext';
 import CartDrawer from '@/components/cart/CartDrawer';
 import CheckoutModal from '@/components/cart/CheckoutModal';
 import SmoothScrollProvider from '@/components/motion/SmoothScrollProvider';
+import DynamicFavicon from '@/components/brand/DynamicFavicon';
+import { getStoreSettings } from '@/lib/storage';
 
-export const metadata: Metadata = {
-  title: 'WhereIsIt? — 3D Printed Objects & Custom Strava Studio',
-  description:
-    'Transforms personal data, achievements, and everyday routines into meaningful physical products. Personal data. Physical products. Meaningful experiences.',
-  icons: {
-    icon: '/logo.svg',
-    apple: '/logo.svg',
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let faviconUrl = '/logo.svg';
+  let storeName = 'WhereIsIt?';
+  let tagline =
+    'Transforms personal data, achievements, and everyday routines into meaningful physical products. Personal data. Physical products. Meaningful experiences.';
 
-export default function RootLayout({
+  try {
+    const settings = await getStoreSettings();
+    if (settings.faviconUrl && settings.faviconUrl.trim()) {
+      faviconUrl = settings.faviconUrl.trim();
+    }
+    if (settings.storeName && settings.storeName.trim()) {
+      storeName = settings.storeName.trim();
+    }
+    if (settings.tagline && settings.tagline.trim()) {
+      tagline = settings.tagline.trim();
+    }
+  } catch {
+    // Fallback to static defaults if storage is unavailable at build time
+  }
+
+  return {
+    title: `${storeName} — 3D Printed Objects & Custom Studio`,
+    description: tagline,
+    icons: {
+      icon: faviconUrl,
+      shortcut: faviconUrl,
+      apple: faviconUrl,
+    },
+  };
+}
+
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  let initialFaviconUrl: string | undefined;
+  try {
+    const settings = await getStoreSettings();
+    initialFaviconUrl = settings.faviconUrl;
+  } catch {
+    initialFaviconUrl = undefined;
+  }
+
   return (
     <html lang="id">
       <body className="bg-[#F8F6F1] text-[#14191F] antialiased selection:bg-[#5C7489] selection:text-white">
+        <DynamicFavicon initialFaviconUrl={initialFaviconUrl} />
         <AuthProvider>
           <CartProvider>
             <SmoothScrollProvider>

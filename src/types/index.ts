@@ -264,6 +264,7 @@ export interface StoreSettings {
   tagline: string;
   logoUrl?: string;
   footerLogoUrl?: string;
+  faviconUrl?: string;
   contactEmail: string;
   contactPhone: string;
   studioAddress: string;

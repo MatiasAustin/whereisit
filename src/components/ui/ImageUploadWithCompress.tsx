@@ -11,6 +11,7 @@ interface ImageUploadWithCompressProps {
   helperText?: string;
   compressionOptions?: CompressionOptions;
   aspectRatio?: 'square' | 'video' | 'wide' | 'auto';
+  accept?: string;
   className?: string;
 }
 
@@ -21,6 +22,7 @@ export default function ImageUploadWithCompress({
   helperText = 'PNG, JPG, WebP up to 10MB (auto-compressed on select)',
   compressionOptions,
   aspectRatio = 'auto',
+  accept = 'image/png,image/jpeg,image/webp,image/svg+xml',
   className = '',
 }: ImageUploadWithCompressProps) {
   const [compressing, setCompressing] = useState(false);
@@ -35,8 +37,9 @@ export default function ImageUploadWithCompress({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const processFile = async (file: File) => {
-    if (!file.type.startsWith('image/')) {
-      alert('Please upload a valid image file');
+    const isIco = file.name.toLowerCase().endsWith('.ico');
+    if (!file.type.startsWith('image/') && !isIco) {
+      alert('Silakan pilih file gambar yang valid (PNG, JPG, WebP, SVG, atau ICO)');
       return;
     }
 
@@ -122,7 +125,7 @@ export default function ImageUploadWithCompress({
         type="file"
         ref={fileInputRef}
         onChange={handleFileChange}
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        accept={accept}
         className="hidden"
       />
 

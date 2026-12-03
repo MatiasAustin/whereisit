@@ -114,12 +114,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </div>
       ) : (
-        <div className="min-h-screen bg-[#F7F6F2] flex text-[#14191F]">
+        <div className="h-screen overflow-hidden bg-[#F7F6F2] flex text-[#14191F]">
           <AdminSidebar
             isOpen={mobileSidebarOpen}
             onClose={() => setMobileSidebarOpen(false)}
           />
-          <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
             <AdminHeader
               onToggleSidebar={() => setMobileSidebarOpen((prev) => !prev)}
             />

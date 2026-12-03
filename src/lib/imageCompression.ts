@@ -8,6 +8,7 @@ export interface CompressionOptions {
   maxHeight?: number;
   quality?: number; // 0.1 to 1.0 (default 0.82)
   preserveAlpha?: boolean; // Keep transparent background for PNG/WebP logos
+  outputFormat?: 'image/webp' | 'image/png'; // Default image/webp; use image/png for maximum favicon compatibility
 }
 
 export interface CompressionResult {
@@ -41,11 +42,17 @@ export async function compressImage(
     maxHeight = 1400,
     quality = 0.82,
     preserveAlpha = true,
+    outputFormat = 'image/webp',
   } = options;
 
   return new Promise((resolve, reject) => {
-    // If SVG, no need to compress with canvas
-    if (file.type === 'image/svg+xml') {
+    // If SVG or ICO, keep original vector/icon without rasterizing
+    if (
+      file.type === 'image/svg+xml' ||
+      file.type === 'image/x-icon' ||
+      file.type === 'image/vnd.microsoft.icon' ||
+      file.name.toLowerCase().endsWith('.ico')
+    ) {
       const reader = new FileReader();
       reader.onload = (e) => {
         const dataUrl = e.target?.result as string;
@@ -110,8 +117,8 @@ export async function compressImage(
 
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Encode as WebP (supports both lossy/near-lossless compression AND full alpha transparency, 5-10x smaller than PNG)
-        const outputType = 'image/webp';
+        // Encode as WebP by default (5-10x smaller than PNG with full alpha), or PNG when requested (e.g. favicon)
+        const outputType = outputFormat;
 
         canvas.toBlob(
           (blob) => {

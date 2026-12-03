@@ -59,9 +59,20 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
     fetch('/api/settings')
       .then((r) => r.json())
       .then((d) => {
-        if (d.success && d.data?.logoUrl) setLogoUrl(d.data.logoUrl);
+        if (d.success && d.data) {
+          setLogoUrl(d.data.footerLogoUrl || d.data.logoUrl || undefined);
+        }
       })
       .catch(() => {});
+
+    const handleBrandUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ logoUrl?: string; footerLogoUrl?: string }>).detail;
+      if (detail) {
+        setLogoUrl(detail.footerLogoUrl || detail.logoUrl || undefined);
+      }
+    };
+    window.addEventListener('whereisit:brand-updated', handleBrandUpdated);
+    return () => window.removeEventListener('whereisit:brand-updated', handleBrandUpdated);
   }, []);
 
   const navItems: NavItem[] = [
@@ -122,13 +133,13 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
 
       <aside
         className={cn(
-          'w-64 bg-[#14191F] text-[#8E9FAA] h-screen flex flex-col z-50 transition-transform duration-200 select-none shrink-0 overflow-y-auto no-scrollbar',
-          'fixed inset-y-0 left-0 lg:sticky lg:top-0 lg:translate-x-0 border-r border-[#232D37]',
+          'w-64 bg-[#14191F] text-[#8E9FAA] h-screen flex flex-col z-50 transition-transform duration-200 select-none shrink-0 overflow-hidden',
+          'fixed inset-y-0 left-0 lg:static lg:translate-x-0 border-r border-[#232D37]',
           isOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'
         )}
       >
         {/* Brand Header */}
-        <div className="p-6 border-b border-[#232D37] flex items-center justify-between">
+        <div className="p-6 border-b border-[#232D37] flex items-center justify-between shrink-0">
           <Logo customLogoUrl={logoUrl} variant="full" theme="dark" size="sm" href="/admin" />
 
           <div className="flex items-center gap-1">
@@ -153,7 +164,7 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
         </div>
 
         {/* Navigation Tree */}
-        <nav className="flex-1 px-3.5 py-5 space-y-1.5">
+        <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain sidebar-scroll px-3.5 py-5 space-y-1.5">
           {navItems.map((item) => {
             const isActive =
               item.href === pathname ||
@@ -239,7 +250,7 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
         </nav>
 
         {/* Footer */}
-        <div className="p-4 border-t border-[#232D37] flex items-center justify-between text-xs">
+        <div className="p-4 border-t border-[#232D37] flex items-center justify-between text-xs shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-full bg-[#5C7489] text-white flex items-center justify-center font-bold text-xs shrink-0">
               W

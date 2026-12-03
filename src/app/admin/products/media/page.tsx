@@ -42,7 +42,7 @@ import {
 } from 'lucide-react';
 
 function isPreorderKeychainProduct(product?: Product | null): boolean {
-  if (!product) return true;
+  if (!product) return false;
   return (
     product.id === 'prod-strava-keychain' ||
     product.slug === 'keychain-strava' ||
@@ -88,8 +88,10 @@ function ProductMediaManagerContent() {
         const defaultId =
           initialProductId && prodRes.data.some((p: Product) => p.id === initialProductId)
             ? initialProductId
-            : prodRes.data[0]?.id || 'prod-strava-keychain';
-        setSelectedProductId((prev) => prev || defaultId);
+            : prodRes.data[0]?.id || '';
+        setSelectedProductId((prev) =>
+          prev && prodRes.data.some((p: Product) => p.id === prev) ? prev : defaultId
+        );
       }
 
       if (mediaRes.success && mediaRes.data) {
@@ -473,8 +475,8 @@ function ProductMediaManagerContent() {
           <button
             type="button"
             onClick={isAdvancedPreorder ? handleSavePreorder : handleSaveGeneralProduct}
-            disabled={saving}
-            className="h-10 px-6 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-xs disabled:opacity-50"
+            disabled={saving || !selectedProduct}
+            className="h-10 px-6 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-semibold inline-flex items-center gap-2 shadow-xs disabled:opacity-40"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
@@ -1140,7 +1142,30 @@ function ProductMediaManagerContent() {
             </div>
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="bg-white rounded-3xl border border-[#ECE6DC] p-12 text-center shadow-2xs space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#F7F6F2] text-[#5C7489] flex items-center justify-center mx-auto">
+            <Package className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5 max-w-md mx-auto">
+            <h3 className="text-base font-bold text-[#14191F]">
+              Belum Ada Produk di Katalog
+            </h3>
+            <p className="text-xs text-[#6C7E8E] leading-relaxed">
+              Tambahkan produk terlebih dahulu di menu <strong>Semua Produk</strong>. Setelah produk dibuat, Anda bisa mengatur foto, varian, dan galeri medianya di halaman ini.
+            </p>
+          </div>
+          <div className="pt-2">
+            <Link
+              href="/admin/products"
+              className="h-10 px-6 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Produk Baru</span>
+            </Link>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -21,9 +21,17 @@ export async function POST(request: Request) {
     }
 
     // Validate type
-    const validMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
+    const validMimes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/gif',
+      'image/svg+xml',
+      'image/x-icon',
+      'image/vnd.microsoft.icon',
+    ];
     if (!validMimes.includes(file.type)) {
-      return NextResponse.json({ success: false, error: 'Format file harus JPG, PNG, WebP, GIF, atau SVG' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Format file harus JPG, PNG, WebP, GIF, SVG, atau ICO' }, { status: 400 });
     }
 
     const bytes = await file.arrayBuffer();
