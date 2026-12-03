@@ -214,6 +214,8 @@ export interface HomepageContent {
   // Hero Section
   heroHeadlineTag: string;
   heroHeadlineTitle: string;
+  heroBadge?: string;
+  heroPromoHeadline?: string;
   heroStatement: string;
   heroCtaPrimary: string;
   heroCtaSecondary: string;

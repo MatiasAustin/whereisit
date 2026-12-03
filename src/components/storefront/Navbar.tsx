@@ -4,24 +4,24 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Logo from '@/components/brand/Logo';
 import { Menu, X, ArrowUpRight } from 'lucide-react';
-import { StoreSettings } from '@/types';
+import { Product, StoreSettings } from '@/types';
+import { getProductPreorderUrl } from '@/lib/preorderHelper';
 
 interface NavbarProps {
   storeSettings?: StoreSettings;
+  featuredPreorder?: Product | null;
 }
 
-export default function Navbar({ storeSettings }: NavbarProps) {
+export default function Navbar({ storeSettings, featuredPreorder }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const poHref = featuredPreorder ? getProductPreorderUrl(featuredPreorder) : '/#katalog';
+  const poLabel = featuredPreorder ? 'Pre-Order' : 'Katalog';
 
   return (
     <header className="sticky top-0 z-40 bg-[#F8F6F1]/95 backdrop-blur-md border-b border-[#ECE6DC]">
-      {storeSettings?.announcementActive && (
+      {storeSettings?.announcementActive && storeSettings?.announcementText && (
         <div className="bg-[#14191F] text-[#D5E1E9] text-xs py-2 px-4 text-center font-medium tracking-wide border-b border-[#24303C]">
-          <span className="line-clamp-1">
-            {storeSettings?.announcementText && storeSettings.announcementText.length <= 75
-              ? storeSettings.announcementText
-              : 'Pre-Order Keychain Strava Batch 2 dibuka • Mulai Rp119.000'}
-          </span>
+          <span className="line-clamp-1">{storeSettings.announcementText}</span>
         </div>
       )}
 
@@ -35,13 +35,10 @@ export default function Navbar({ storeSettings }: NavbarProps) {
           className="hidden lg:flex items-center gap-8 text-sm font-medium text-[#556473]"
         >
           <Link
-            href="/preorder/keychain-strava"
+            href="/#katalog"
             className="inline-flex items-center gap-2 font-semibold text-[#14191F] hover:text-[#5C7489] transition-colors whitespace-nowrap"
           >
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-[#5C7489] text-white font-semibold tracking-wide">
-              PO
-            </span>
-            <span>Keychain Strava</span>
+            <span>Katalog</span>
           </Link>
 
           <Link
@@ -75,10 +72,10 @@ export default function Navbar({ storeSettings }: NavbarProps) {
 
         <div className="flex items-center gap-3 shrink-0">
           <Link
-            href="/preorder/keychain-strava"
+            href={poHref}
             className="hidden sm:inline-flex items-center justify-center gap-1.5 h-11 px-6 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-sm font-semibold transition-all whitespace-nowrap shadow-xs"
           >
-            <span>Pre-Order</span>
+            <span>{poLabel}</span>
             <ArrowUpRight className="w-4 h-4" />
           </Link>
 
@@ -101,13 +98,13 @@ export default function Navbar({ storeSettings }: NavbarProps) {
         >
           <div className="flex flex-col space-y-2 text-sm font-medium text-[#14191F]">
             <Link
-              href="/preorder/keychain-strava"
+              href={poHref}
               onClick={() => setMobileMenuOpen(false)}
               className="py-2.5 px-3 rounded-xl bg-white border border-[#ECE6DC] font-semibold text-[#14191F] flex items-center justify-between"
             >
-              <span>Keychain Strava</span>
+              <span>{featuredPreorder ? featuredPreorder.name : 'Katalog Produk'}</span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] bg-[#5C7489] text-white font-semibold">
-                Pre-Order
+                {poLabel}
               </span>
             </Link>
             <Link

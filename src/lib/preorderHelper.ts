@@ -29,3 +29,18 @@ export function getProductPreorderUrl(product: Pick<Product, 'slug'>): string {
   const cleanSlug = (product.slug || '').replace(/^\/+/, '');
   return `/preorder/${cleanSlug}`;
 }
+
+/**
+ * Returns the Pre-Order lead time in days (defaults to 10 days).
+ */
+export function getProductPreorderDays(product?: Partial<Product> | null): number {
+  if (!product) return 10;
+  if (Array.isArray(product.tags)) {
+    const dayTag = product.tags.find((t) => String(t).toLowerCase().startsWith('po-days:'));
+    if (dayTag) {
+      const parsed = Number(String(dayTag).split(':')[1]);
+      if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return 10;
+}

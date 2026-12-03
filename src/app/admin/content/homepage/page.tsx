@@ -232,6 +232,34 @@ export default function HomepageEditorPage() {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-[#44505C] mb-1.5 uppercase tracking-wider">
+                  Badge Promo Hero (Kiri Atas)
+                </label>
+                <input
+                  type="text"
+                  value={content.heroBadge ?? 'Batch 2 • Pre-Order Dibuka'}
+                  onChange={(e) => updateContent('heroBadge', e.target.value)}
+                  placeholder="Contoh: Batch 2 • Pre-Order Dibuka"
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-[#44505C] mb-1.5 uppercase tracking-wider">
+                  Headline Promo Hero
+                </label>
+                <input
+                  type="text"
+                  value={content.heroPromoHeadline ?? 'Makin Kalcer dengan Keychain Rute Strava favoritmu!'}
+                  onChange={(e) => updateContent('heroPromoHeadline', e.target.value)}
+                  placeholder="Judul utama promo di bawah badge"
+                  className="w-full px-4 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-[#44505C] mb-1.5 uppercase tracking-wider">
                 Hero Brand Statement / Manifesto

@@ -3,30 +3,69 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Search } from 'lucide-react';
-import { StoreSettings } from '@/types';
-import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
+import { Product, StoreSettings } from '@/types';
+import { formatRupiah } from '@/lib/utils';
+import { getProductPreorderUrl, isProductPreorder } from '@/lib/preorderHelper';
 import { BlurText, MagneticCta } from '@/components/motion/MotionPrimitives';
 
 interface HeroProps {
   onGoToLineup: () => void;
   storeSettings?: StoreSettings;
+  featuredProduct?: Product | null;
 }
 
-export default function Hero({ onGoToLineup, storeSettings }: HeroProps) {
+export default function Hero({ onGoToLineup, storeSettings, featuredProduct }: HeroProps) {
   const content = storeSettings?.homepageContent;
-  const rawStatement = content?.heroStatement || '';
+
+  const headlineTag = content?.heroHeadlineTag?.trim() || '3D Objects Studio';
+  const headlineTitle = content?.heroHeadlineTitle?.trim() || 'whereisit';
+  const heroBadge =
+    content?.heroBadge?.trim() ||
+    (featuredProduct?.badge ? `${featuredProduct.badge} • Tersedia` : 'Batch 2 • Pre-Order Dibuka');
+  const heroPromoHeadline =
+    content?.heroPromoHeadline?.trim() ||
+    (featuredProduct
+      ? featuredProduct.name
+      : 'Objek 3D personal dari data & cerita harianmu.');
   const brandTagline =
-    rawStatement && rawStatement.length <= 120
-      ? rawStatement
-      : 'Mengubah data lari dan pencapaian personal menjadi objek fisik 3D presisi untuk keseharianmu.';
-  const headlineTag = content?.heroHeadlineTag || '3D Objects Studio';
-  const headlineTitle = content?.heroHeadlineTitle || 'whereisit';
-  const heroMainImage = content?.heroMainImage || '/images/strava-keychain/keychain-04.jpg';
-  const heroMainLabel = STRAVA_PRODUCT_CONFIG.shortName;
-  const heroMainPrice = 'Mulai Rp119.000';
-  const heroMainLink = content?.heroMainLink || '/preorder/keychain-strava';
-  const shortcut1Image = content?.heroShortcut1Image || '/images/strava-keychain/keychain-05.jpg';
-  const shortcut2Image = content?.heroShortcut2Image || '/images/strava-keychain/keychain-06.jpg';
+    content?.heroStatement?.trim() ||
+    featuredProduct?.shortDescription ||
+    'Mengubah data, pencapaian, dan keseharian menjadi objek fisik 3D presisi dari studio WhereIsIt.';
+
+  const ctaPrimaryLabel = content?.heroCtaPrimary?.trim() || 'Pre-Order Sekarang';
+  const ctaSecondaryLabel = content?.heroCtaSecondary?.trim() || 'Lacak Pesanan';
+  const specPill1 = content?.heroSpecLayer?.trim() || featuredProduct?.layerResolution || '0.12mm Relief 3D';
+  const specPill2 = content?.heroSpecMaterial?.trim() || featuredProduct?.materials || 'Opsi E-Money & Flazz';
+
+  const defaultProductLink = featuredProduct
+    ? isProductPreorder(featuredProduct)
+      ? getProductPreorderUrl(featuredProduct)
+      : '#katalog'
+    : '#katalog';
+
+  const heroMainLink = content?.heroMainLink?.trim() || defaultProductLink;
+  const heroMainImage =
+    content?.heroMainImage?.trim() ||
+    featuredProduct?.images?.[0] ||
+    '/images/strava-keychain/keychain-04.jpg';
+  const heroMainLabel =
+    content?.heroMainLabel?.trim() ||
+    featuredProduct?.name ||
+    'WhereIsIt Studio';
+  const heroMainPrice =
+    content?.heroMainPrice?.trim() ||
+    (featuredProduct ? `Mulai ${formatRupiah(featuredProduct.price)}` : 'Mulai Rp119.000');
+
+  const shortcut1Title = content?.heroShortcut1Title?.trim() || 'Lihat Katalog';
+  const shortcut1Image =
+    content?.heroShortcut1Image?.trim() ||
+    featuredProduct?.images?.[1] ||
+    '/images/strava-keychain/keychain-05.jpg';
+  const shortcut2Title = content?.heroShortcut2Title?.trim() || 'Segera Hadir';
+  const shortcut2Image =
+    content?.heroShortcut2Image?.trim() ||
+    featuredProduct?.images?.[2] ||
+    '/images/strava-keychain/keychain-06.jpg';
 
   return (
     <section className="relative pt-10 pb-20 md:pt-14 md:pb-28 overflow-hidden">
@@ -37,7 +76,7 @@ export default function Hero({ onGoToLineup, storeSettings }: HeroProps) {
               <>
                 {headlineTitle.split('is')[0]}
                 <span className="text-[#5C7489]">is</span>
-                {headlineTitle.split('is')[1]}
+                {headlineTitle.split('is').slice(1).join('is')}
               </>
             ) : (
               <BlurText text={headlineTitle} />
@@ -51,11 +90,13 @@ export default function Hero({ onGoToLineup, storeSettings }: HeroProps) {
         <div className="mt-10 md:mt-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-4 flex flex-col justify-center space-y-7">
             <div className="space-y-3">
-              <span className="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#EDF3F7] text-[#3E5161]">
-                Batch 2 • Pre-Order Dibuka
-              </span>
+              {heroBadge && (
+                <span className="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#EDF3F7] text-[#3E5161]">
+                  {heroBadge}
+                </span>
+              )}
               <h2 className="text-2xl sm:text-3xl font-bold text-[#14191F] tracking-tight leading-snug">
-                {STRAVA_PRODUCT_CONFIG.hook}
+                {heroPromoHeadline}
               </h2>
               <p className="text-sm sm:text-base text-[#556473] leading-relaxed">
                 {brandTagline}
@@ -65,10 +106,10 @@ export default function Hero({ onGoToLineup, storeSettings }: HeroProps) {
             <div className="flex flex-wrap items-center gap-3">
               <MagneticCta>
                 <Link
-                  href="/preorder/keychain-strava"
+                  href={heroMainLink}
                   className="h-12 inline-flex items-center justify-center gap-2 px-7 rounded-full bg-[#14191F] text-white font-semibold text-sm hover:bg-[#5C7489] transition-all whitespace-nowrap shadow-sm"
                 >
-                  <span>Pre-Order Keychain</span>
+                  <span>{ctaPrimaryLabel}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </MagneticCta>
@@ -78,17 +119,21 @@ export default function Hero({ onGoToLineup, storeSettings }: HeroProps) {
                 className="h-12 inline-flex items-center justify-center gap-2 px-6 rounded-full bg-white border border-[#DDD5C7] text-[#14191F] font-semibold text-sm hover:bg-[#ECE6DC]/60 transition-colors whitespace-nowrap"
               >
                 <Search className="w-4 h-4 text-[#5C7489]" />
-                <span>Lacak Pesanan</span>
+                <span>{ctaSecondaryLabel}</span>
               </Link>
             </div>
 
             <div className="pt-2 flex flex-wrap items-center gap-3 text-xs font-medium text-[#556473]">
-              <span className="px-3 py-1.5 rounded-xl bg-white border border-[#ECE6DC]">
-                0.12mm Relief 3D
-              </span>
-              <span className="px-3 py-1.5 rounded-xl bg-white border border-[#ECE6DC]">
-                Opsi E-Money &amp; Flazz
-              </span>
+              {specPill1 && (
+                <span className="px-3 py-1.5 rounded-xl bg-white border border-[#ECE6DC]">
+                  {specPill1}
+                </span>
+              )}
+              {specPill2 && (
+                <span className="px-3 py-1.5 rounded-xl bg-white border border-[#ECE6DC]">
+                  {specPill2}
+                </span>
+              )}
             </div>
           </div>
 
@@ -124,21 +169,21 @@ export default function Hero({ onGoToLineup, storeSettings }: HeroProps) {
 
           <div className="lg:col-span-3 flex flex-row lg:flex-col gap-4 justify-center">
             <Link
-              href="/preorder/keychain-strava#variations"
+              href={heroMainLink}
               className="flex-1 group block bg-white rounded-3xl overflow-hidden p-3.5 transition-all hover:-translate-y-0.5 shadow-xs border border-[#E8E2D7]"
             >
               <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden mb-3 bg-[#14191F]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={shortcut1Image}
-                  alt="Pilih Varian Keychain"
+                  alt={shortcut1Title}
                   width={1024}
                   height={1024}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
               </div>
               <div className="flex items-center justify-between px-1">
-                <span className="text-sm font-semibold text-[#14191F]">3 Varian Keychain</span>
+                <span className="text-sm font-semibold text-[#14191F] truncate">{shortcut1Title}</span>
                 <span className="text-sm text-[#5C7489] group-hover:translate-x-0.5 transition-transform">
                   →
                 </span>
@@ -154,14 +199,14 @@ export default function Hero({ onGoToLineup, storeSettings }: HeroProps) {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={shortcut2Image}
-                  alt="Eksplorasi Produk Baru"
+                  alt={shortcut2Title}
                   width={1023}
                   height={1023}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
               </div>
               <div className="flex items-center justify-between px-1">
-                <span className="text-sm font-semibold text-[#14191F]">Segera Hadir</span>
+                <span className="text-sm font-semibold text-[#14191F] truncate">{shortcut2Title}</span>
                 <span className="text-sm text-[#5C7489] group-hover:translate-x-0.5 transition-transform">
                   →
                 </span>
