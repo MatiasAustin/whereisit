@@ -128,6 +128,18 @@ export async function createMayarInvoice(params: CreateInvoiceParams): Promise<M
   }
 
   if (!cfg.apiKey || cfg.apiKey === 'your_mayar_api_key_here') {
+    if (cfg.payMeLink && cfg.payMeLink.trim().startsWith('http')) {
+      return {
+        success: true,
+        invoiceId: `PAYME-${params.orderId}`,
+        transactionId: `PAYME-${params.orderId}`,
+        paymentUrl: cfg.payMeLink.trim(),
+        expiredAt,
+        environment: cfg.environment,
+        isSandboxSimulation: false,
+      };
+    }
+
     if (!cfg.allowSimulation) {
       return {
         success: false,
@@ -211,6 +223,22 @@ export async function createMayarInvoice(params: CreateInvoiceParams): Promise<M
         endpoint,
         response: data,
       });
+
+      // Automatic fallback to configured PayMe Link if Mayar API rejects the key (e.g. 401 while account/brand is being verified)
+      if (cfg.payMeLink && cfg.payMeLink.trim().startsWith('http')) {
+        console.warn('[Mayar API] Falling back to configured PayMe Link:', cfg.payMeLink);
+        return {
+          success: true,
+          invoiceId: `PAYME-${params.orderId}`,
+          transactionId: `PAYME-${params.orderId}`,
+          paymentUrl: cfg.payMeLink.trim(),
+          expiredAt,
+          environment: cfg.environment,
+          isSandboxSimulation: false,
+          raw: { fallbackFromApiStatus: res.status, apiResponse: data },
+        };
+      }
+
       return {
         success: false,
         environment: cfg.environment,

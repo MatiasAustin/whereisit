@@ -39,6 +39,8 @@ import {
   Package,
   Layers,
   Star,
+  Upload,
+  RefreshCw,
 } from 'lucide-react';
 
 function isPreorderKeychainProduct(product?: Product | null): boolean {
@@ -60,9 +62,10 @@ function ProductMediaManagerContent() {
   const [selectedProductId, setSelectedProductId] = useState<string>(initialProductId);
   const [loadingProducts, setLoadingProducts] = useState(true);
 
-  // Pre-order multi-variant + YouTube gallery state (for Keychain Strava)
+  // Pre-order multi-variant + video gallery state
   const [preorderConfig, setPreorderConfig] = useState<StravaMediaConfig | null>(null);
   const [detectingId, setDetectingId] = useState<string | null>(null);
+  const [uploadingVideoId, setUploadingVideoId] = useState<string | null>(null);
   const [isVarModalOpen, setIsVarModalOpen] = useState(false);
   const [editingVar, setEditingVar] = useState<StravaVariation | null>(null);
 
@@ -352,7 +355,6 @@ function ProductMediaManagerContent() {
     setPreorderConfig({
       ...preorderConfig,
       gallery: [
-        ...preorderConfig.gallery,
         {
           id: `img-${Date.now()}`,
           type: 'image',
@@ -362,29 +364,117 @@ function ProductMediaManagerContent() {
           badge: 'Foto Studio',
           aspectRatio: '1:1',
         },
+        ...preorderConfig.gallery,
       ],
     });
+    showSuccess('Slot foto baru ditambahkan di urutan #1.');
   };
 
-  const addYouTubeSlot = () => {
+  const addVideoSlot = () => {
     if (!preorderConfig) return;
     setPreorderConfig({
       ...preorderConfig,
       gallery: [
-        ...preorderConfig.gallery,
         {
           id: `vid-${Date.now()}`,
           type: 'video',
           title: `Video ${selectedProduct?.name || 'Produk'}`,
-          caption: 'Tempel tautan YouTube Shorts atau Full Video.',
+          caption: 'Video detail produk WhereIsIt.',
           src: '',
-          highlightBadge: 'Video YouTube',
+          highlightBadge: 'Video Produk',
           videoFormat: 'auto',
           aspectRatio: 'auto',
           isTodo: false,
         },
+        ...preorderConfig.gallery,
       ],
     });
+    showSuccess('Slot video baru ditambahkan di urutan #1. Silakan upload file video atau tempel URL.');
+  };
+
+  const detectLocalVideoRatio = (file: File): Promise<{ ratio: VideoRatioOption; format: VideoFormatOption }> => {
+    return new Promise((resolve) => {
+      try {
+        const video = document.createElement('video');
+        video.preload = 'metadata';
+        const objUrl = URL.createObjectURL(file);
+        video.onloadedmetadata = () => {
+          URL.revokeObjectURL(objUrl);
+          const w = video.videoWidth || 0;
+          const h = video.videoHeight || 0;
+          if (!w || !h) {
+            resolve({ ratio: '9:16', format: 'short' });
+            return;
+          }
+          const r = w / h;
+          if (r < 0.7) resolve({ ratio: '9:16', format: 'short' });
+          else if (r < 0.92) resolve({ ratio: '4:5', format: 'short' });
+          else if (r <= 1.15) resolve({ ratio: '1:1', format: 'auto' });
+          else resolve({ ratio: '16:9', format: 'full' });
+        };
+        video.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve({ ratio: 'auto', format: 'auto' });
+        };
+        video.src = objUrl;
+      } catch {
+        resolve({ ratio: 'auto', format: 'auto' });
+      }
+    });
+  };
+
+  const handleDirectVideoUpload = async (itemId: string, file: File) => {
+    if (!file.type.startsWith('video/') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name)) {
+      showError('Format file harus video (MP4, WebM, atau MOV).');
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      showError('Ukuran video maksimal 50MB.');
+      return;
+    }
+
+    setUploadingVideoId(itemId);
+    try {
+      const detected = await detectLocalVideoRatio(file);
+      const signRes = await fetch('/api/upload/video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: file.name,
+          contentType: file.type || 'video/mp4',
+          fileSize: file.size,
+        }),
+      });
+      const signJson = await signRes.json();
+      if (!signRes.ok || !signJson.success || !signJson.signedUrl) {
+        throw new Error(signJson.error || 'Gagal menyiapkan upload video ke Supabase.');
+      }
+
+      const putRes = await fetch(signJson.signedUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': file.type || 'video/mp4',
+        },
+        body: file,
+      });
+
+      if (!putRes.ok) {
+        throw new Error(`Upload ke storage gagal (HTTP ${putRes.status}).`);
+      }
+
+      updateGalleryItem(itemId, {
+        src: signJson.publicUrl,
+        isTodo: false,
+        todoLabel: undefined,
+        aspectRatio: detected.ratio,
+        videoFormat: detected.format,
+      });
+      showSuccess(`Video berhasil diunggah! (${(file.size / (1024 * 1024)).toFixed(1)} MB • ${detected.ratio}) — jangan lupa klik Simpan Perubahan.`);
+    } catch (err: any) {
+      showError(err?.message || 'Gagal mengunggah video.');
+    } finally {
+      setUploadingVideoId(null);
+    }
   };
 
   const detectYouTubeMeta = async (item: StravaGalleryMediaItem) => {
@@ -697,10 +787,10 @@ function ProductMediaManagerContent() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#F0EBE3] pb-4">
               <div>
                 <h2 className="text-base font-bold text-[#14191F]">
-                  2. Galeri Foto &amp; Video YouTube
+                  2. Galeri Foto &amp; Video Produk
                 </h2>
                 <p className="text-xs text-[#556473] mt-0.5">
-                  Mendukung upload foto WebP otomatis serta YouTube Shorts (9:16) dan Full Video (16:9).
+                  Mendukung upload foto (auto-compress WebP), upload video langsung (MP4/WebM/MOV), atau link YouTube.
                 </p>
               </div>
 
@@ -715,11 +805,11 @@ function ProductMediaManagerContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={addYouTubeSlot}
+                  onClick={addVideoSlot}
                   className="h-9 px-3.5 rounded-xl bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
-                  <PlayCircle className="w-3.5 h-3.5 text-red-400" />
-                  <span>Tambah Video YouTube</span>
+                  <PlayCircle className="w-3.5 h-3.5 text-[#8BA1B4]" />
+                  <span>Tambah Video</span>
                 </button>
               </div>
             </div>
@@ -800,14 +890,61 @@ function ProductMediaManagerContent() {
                             }}
                           />
                         ) : (
-                          <div className="space-y-3 p-4 rounded-2xl bg-white border border-[#DDD5C7]">
-                            <label className="block font-semibold text-[#14191F]">
-                              Link YouTube (Shorts / Full Video)
-                            </label>
+                          <div className="space-y-4 p-4 rounded-2xl bg-white border border-[#DDD5C7]">
+                            {/* Direct Video File Upload (MP4 / WebM / MOV - No YouTube needed!) */}
+                            <div className="space-y-2">
+                              <label className="block font-semibold text-[#14191F]">
+                                Upload Video Langsung (MP4 / WebM / MOV — Tanpa YouTube)
+                              </label>
+                              <label className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3.5 rounded-xl border-2 border-dashed border-[#DDD5C7] hover:border-[#5C7489] bg-[#FAF8F5] cursor-pointer transition-colors">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="w-9 h-9 rounded-xl bg-white border border-[#ECE6DC] flex items-center justify-center text-[#5C7489] shrink-0">
+                                    {uploadingVideoId === item.id ? (
+                                      <RefreshCw className="w-4 h-4 animate-spin" />
+                                    ) : (
+                                      <Upload className="w-4 h-4" />
+                                    )}
+                                  </div>
+                                  <div className="text-left">
+                                    <p className="text-xs font-bold text-[#14191F]">
+                                      {uploadingVideoId === item.id
+                                        ? 'Mengunggah video ke Supabase Storage...'
+                                        : 'Pilih File Video dari Perangkat'}
+                                    </p>
+                                    <p className="text-[11px] text-[#7A8B99]">
+                                      Format MP4, WebM, atau MOV (maks. 50MB • rasio terdeteksi otomatis)
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="px-3.5 py-1.5 rounded-full bg-[#14191F] text-white text-[11px] font-semibold shrink-0">
+                                  {uploadingVideoId === item.id ? 'Uploading...' : 'Pilih Video'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+                                  disabled={uploadingVideoId === item.id}
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleDirectVideoUpload(item.id, file);
+                                    e.target.value = '';
+                                  }}
+                                  className="hidden"
+                                />
+                              </label>
+                            </div>
+
+                            <div className="relative flex items-center py-0.5">
+                              <div className="flex-grow border-t border-[#ECE6DC]" />
+                              <span className="mx-3 text-[10px] font-semibold uppercase tracking-wider text-[#8E9FAA]">
+                                atau tempel link YouTube / URL MP4
+                              </span>
+                              <div className="flex-grow border-t border-[#ECE6DC]" />
+                            </div>
+
                             <div className="flex flex-col sm:flex-row gap-2">
                               <input
                                 type="url"
-                                placeholder="https://youtube.com/shorts/... atau https://youtu.be/..."
+                                placeholder="https://...mp4 atau https://youtube.com/shorts/..."
                                 value={item.isTodo ? '' : item.src}
                                 onChange={(e) => {
                                   const val = e.target.value;
@@ -851,8 +988,8 @@ function ProductMediaManagerContent() {
                                 className="h-9 px-3 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-medium"
                               >
                                 <option value="auto">Auto Deteksi</option>
-                                <option value="short">Shorts (9:16)</option>
-                                <option value="full">Full Video (16:9)</option>
+                                <option value="short">Vertikal / Reels (9:16)</option>
+                                <option value="full">Landscape (16:9)</option>
                               </select>
 
                               <select
@@ -941,10 +1078,21 @@ function ProductMediaManagerContent() {
                                 allowFullScreen
                               />
                             </div>
+                          ) : item.src && !item.isTodo ? (
+                            <div
+                              className={`${stageClass} max-h-[300px] rounded-xl overflow-hidden bg-black`}
+                            >
+                              <video
+                                src={item.src}
+                                controls
+                                playsInline
+                                className="w-full h-full object-contain"
+                              />
+                            </div>
                           ) : (
                             <div className="aspect-video w-full rounded-xl border border-dashed border-white/20 flex flex-col items-center justify-center text-center p-4 text-xs text-[#8E9FAA]">
-                              <PlayCircle className="w-7 h-7 text-red-400 mb-2" />
-                              <span>Tempel URL YouTube untuk preview</span>
+                              <PlayCircle className="w-7 h-7 text-[#8BA1B4] mb-2" />
+                              <span>Upload file video (MP4/WebM) atau tempel URL untuk preview</span>
                             </div>
                           )}
                         </div>

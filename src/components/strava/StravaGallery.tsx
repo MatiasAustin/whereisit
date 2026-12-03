@@ -71,7 +71,7 @@ export default function StravaGallery({ items: externalItems }: StravaGalleryPro
                       ? effectiveRatio === '9:16'
                         ? 'YouTube Shorts (9:16)'
                         : `YouTube Video (${effectiveRatio})`
-                      : 'Video Bukti Threads'}
+                      : `Video Produk (${effectiveRatio})`}
                   </span>
                 </>
               ) : (
