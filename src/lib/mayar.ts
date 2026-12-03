@@ -114,6 +114,19 @@ export async function createMayarInvoice(params: CreateInvoiceParams): Promise<M
     params.description ||
     `WhereIsIt Studio Order #${params.orderId} (${params.items.map((i) => i.description).join(', ')})`;
 
+  // If explicitly using PayMe Link mode, redirect directly to PayMe Link
+  if (cfg.paymentMode === 'payme_link' && cfg.payMeLink) {
+    return {
+      success: true,
+      invoiceId: `PAYME-${params.orderId}`,
+      transactionId: `PAYME-${params.orderId}`,
+      paymentUrl: cfg.payMeLink.trim(),
+      expiredAt,
+      environment: cfg.environment,
+      isSandboxSimulation: false,
+    };
+  }
+
   if (!cfg.apiKey || cfg.apiKey === 'your_mayar_api_key_here') {
     if (!cfg.allowSimulation) {
       return {

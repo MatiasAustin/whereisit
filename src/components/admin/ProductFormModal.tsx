@@ -3,9 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { Product, ProductCategory, ProductBadge } from '@/types';
-import { X, Check, Star, Trash2, Plus, Sparkles, Layers, Box, Tag, Image as ImageIcon, Eye } from 'lucide-react';
+import { X, Check, Star, Trash2, Plus, Sparkles, Layers, Box, Tag, Image as ImageIcon, Eye, Clock, ExternalLink } from 'lucide-react';
 import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
 import { useToast } from '@/lib/toastContext';
+import { isProductPreorder } from '@/lib/preorderHelper';
 
 interface ProductFormModalProps {
   product: Product | null;
@@ -15,14 +16,19 @@ interface ProductFormModalProps {
 }
 
 const CATEGORIES: ProductCategory[] = [
-  'Small Furniture',
+  'Studio Custom 3D',
+  'Accessories & Keychains',
   'Desk Objects',
+  'Lighting & Lamps',
+  'Smart Displays',
   'Home & Decor',
+  'Small Furniture',
   'Character & Collectibles',
 ];
 
 const BADGES: { value: ProductBadge | ''; label: string }[] = [
   { value: '', label: 'None' },
+  { value: 'Pre-Order', label: 'Pre-Order (Sistem PO)' },
   { value: 'popular', label: 'Popular (Best Seller)' },
   { value: 'profitably', label: 'Profitably (Ref)' },
   { value: 'premium', label: 'Studio Premium' },
@@ -64,6 +70,7 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
   const [newUrlInput, setNewUrlInput] = useState('');
   const [stock, setStock] = useState(10);
   const [featured, setFeatured] = useState(false);
+  const [isPreorder, setIsPreorder] = useState(false);
   const [status, setStatus] = useState<'ACTIVE' | 'DRAFT'>('ACTIVE');
   const [rating, setRating] = useState(4.9);
   const [tags, setTags] = useState('3d-printed, ergonomic, studio-grade');
@@ -106,6 +113,7 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
       setImages(product.images && product.images.length > 0 ? product.images : []);
       setStock(product.stock);
       setFeatured(Boolean(product.featured));
+      setIsPreorder(isProductPreorder(product));
       setStatus(product.status === 'ARCHIVED' ? 'DRAFT' : product.status);
       setRating(product.rating || 4.9);
       setTags(product.tags ? product.tags.join(', ') : '');
@@ -126,6 +134,7 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
       setImages(['https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1000&q=80']);
       setStock(10);
       setFeatured(false);
+      setIsPreorder(false);
       setStatus('ACTIVE');
       setRating(4.9);
       setTags('3d-printed, ergonomic, studio-grade');
@@ -186,13 +195,24 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
     setError('');
 
     try {
+      const parsedTags = tags
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const finalTags = isPreorder
+        ? Array.from(new Set([...parsedTags, 'pre-order']))
+        : parsedTags.filter((t) => t.toLowerCase() !== 'pre-order' && t.toLowerCase() !== 'preorder');
+
+      const finalBadge = isPreorder ? badge || 'Pre-Order' : badge === 'Pre-Order' ? undefined : badge || undefined;
+
       const payload = {
         name: name.trim(),
         slug: slug.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         category,
         price: Number(price),
         compareAtPrice: compareAtPrice ? Number(compareAtPrice) : undefined,
-        badge: badge || undefined,
+        badge: finalBadge,
+        isPreorder,
         shortDescription: shortDescription.trim(),
         description: description.trim(),
         materials: materials.trim(),
@@ -205,7 +225,7 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
         featured: Boolean(featured),
         status,
         rating: Number(rating) || 5.0,
-        tags: tags.split(',').map((s) => s.trim()).filter(Boolean),
+        tags: finalTags,
       };
 
       const url = product ? `/api/products/${product.id}` : '/api/products';
@@ -782,6 +802,44 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
                   </button>
                 </div>
               </div>
+            </div>
+
+            {/* Pre-Order (PO) System Toggle Card */}
+            <div className={`p-4 rounded-2xl border transition-all ${isPreorder ? 'bg-amber-50/70 border-amber-300' : 'bg-[#FAF8F5] border-[#E5DFD4]'}`}>
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isPreorder}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setIsPreorder(checked);
+                    if (checked && !badge) setBadge('Pre-Order');
+                  }}
+                  className="mt-1 w-4 h-4 rounded border-[#DDD5C7] text-[#5C7489] focus:ring-0"
+                />
+                <div className="flex-1">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-[#14191F]">Aktifkan Sistem Pre-Order (PO)</span>
+                      <Clock className="w-3.5 h-3.5 text-amber-700" />
+                    </div>
+                    {isPreorder && (slug || name) && (
+                      <a
+                        href={`/preorder/${(slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).replace(/^\/+/, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5C7489] hover:underline"
+                      >
+                        <span>/preorder/{(slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).replace(/^\/+/, '')}</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#556473] mt-0.5 leading-relaxed">
+                    Produk ini akan otomatis memiliki halaman Pre-Order publik sendiri serta terhubung ke checkout gateway &amp; antrian produksi.
+                  </p>
+                </div>
+              </label>
             </div>
 
             {/* Featured Hero Switch Card */}

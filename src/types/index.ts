@@ -1,10 +1,23 @@
-export type ProductCategory = 
-  | 'Small Furniture' 
-  | 'Desk Objects' 
-  | 'Home & Decor' 
-  | 'Character & Collectibles';
+export type ProductCategory =
+  | 'Studio Custom 3D'
+  | 'Accessories & Keychains'
+  | 'Desk Objects'
+  | 'Lighting & Lamps'
+  | 'Smart Displays'
+  | 'Home & Decor'
+  | 'Small Furniture'
+  | 'Character & Collectibles'
+  | (string & {});
 
-export type ProductBadge = 'popular' | 'profitably' | 'premium' | 'limited' | 'signature' | 'new';
+export type ProductBadge =
+  | 'Pre-Order'
+  | 'popular'
+  | 'profitably'
+  | 'premium'
+  | 'limited'
+  | 'signature'
+  | 'new'
+  | (string & {});
 
 export interface Product {
   id: string;
@@ -14,6 +27,7 @@ export interface Product {
   price: number;
   compareAtPrice?: number;
   badge?: ProductBadge;
+  isPreorder?: boolean;
   description: string;
   shortDescription: string;
   materials: string;
@@ -522,8 +536,10 @@ export interface MayarGatewayConfig {
   apiKey: string;
   apiBaseUrl?: string;
   webhookToken: string;
-  paymentMode: 'invoice' | 'single_payment';
+  paymentMode: 'invoice' | 'single_payment' | 'payme_link';
   expiryHours: number;
+  payMeLink?: string;
+  customerPortalUrl?: string;
 }
 
 export interface ClickyGatewayConfig {

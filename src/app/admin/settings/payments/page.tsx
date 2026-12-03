@@ -51,13 +51,15 @@ export default function PaymentsSettingsPage() {
 
   const [mayarForm, setMayarForm] = useState({
     enabled: true,
-    environment: 'sandbox' as PaymentGatewayEnvironment,
+    environment: 'production' as PaymentGatewayEnvironment,
     apiKey: '',
     apiKeyMasked: '',
     hasApiKey: false,
     webhookToken: 'whereisit-mayar-secret',
-    paymentMode: 'invoice' as 'invoice' | 'single_payment',
+    paymentMode: 'invoice' as 'invoice' | 'single_payment' | 'payme_link',
     expiryHours: 24,
+    payMeLink: 'https://mayar.to/kalanaspaceroastery',
+    customerPortalUrl: 'https://kalanaspaceroastery.myr.id/portal',
     webhookUrl: '',
   });
 
@@ -131,13 +133,16 @@ export default function PaymentsSettingsPage() {
         if (g?.mayar) {
           setMayarForm({
             enabled: Boolean(g.mayar.enabled),
-            environment: g.mayar.environment || 'sandbox',
+            environment: g.mayar.environment || 'production',
             apiKey: '',
             apiKeyMasked: g.mayar.apiKeyMasked || '',
             hasApiKey: Boolean(g.mayar.hasApiKey),
             webhookToken: g.mayar.webhookToken || 'whereisit-mayar-secret',
             paymentMode: g.mayar.paymentMode || 'invoice',
             expiryHours: Number(g.mayar.expiryHours || 24),
+            payMeLink: g.mayar.payMeLink || 'https://mayar.to/kalanaspaceroastery',
+            customerPortalUrl:
+              g.mayar.customerPortalUrl || 'https://kalanaspaceroastery.myr.id/portal',
             webhookUrl: g.mayar.webhookUrl || '',
           });
         }
@@ -228,6 +233,8 @@ export default function PaymentsSettingsPage() {
                 webhookToken: mayarForm.webhookToken,
                 paymentMode: mayarForm.paymentMode,
                 expiryHours: Number(mayarForm.expiryHours) || 24,
+                payMeLink: mayarForm.payMeLink.trim(),
+                customerPortalUrl: mayarForm.customerPortalUrl.trim(),
               },
               midtrans: {
                 enabled: midtransForm.enabled,
@@ -593,13 +600,14 @@ export default function PaymentsSettingsPage() {
                     onChange={(e) =>
                       setMayarForm({
                         ...mayarForm,
-                        paymentMode: e.target.value as 'invoice' | 'single_payment',
+                        paymentMode: e.target.value as 'invoice' | 'single_payment' | 'payme_link',
                       })
                     }
                     className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-sm font-medium"
                   >
-                    <option value="invoice">Invoice (/hl/v1/invoice/create)</option>
+                    <option value="invoice">Invoice API (/hl/v1/invoice/create)</option>
                     <option value="single_payment">Single Payment (/hl/v1/payment/create)</option>
+                    <option value="payme_link">PayMe Link Instan (Redirect Langsung)</option>
                   </select>
                 </div>
 
@@ -647,6 +655,67 @@ export default function PaymentsSettingsPage() {
                   }
                   className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-sm font-mono"
                 />
+              </div>
+
+              {/* PayMe Link & Customer Portal */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-semibold text-[#44505C]">PayMe Link</label>
+                    {mayarForm.payMeLink && (
+                      <a
+                        href={mayarForm.payMeLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-semibold text-[#5C7489] hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>Buka Link PayMe</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    value={mayarForm.payMeLink}
+                    onChange={(e) => setMayarForm({ ...mayarForm, payMeLink: e.target.value })}
+                    placeholder="https://mayar.to/..."
+                    className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-mono"
+                  />
+                  <p className="text-[11px] text-[#7A8B99] mt-1">
+                    Link pembayaran instan Mayar (QRIS, Virtual Account, E-Wallet, Kartu).
+                  </p>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-semibold text-[#44505C]">
+                      Portal Pelanggan (Customer Portal)
+                    </label>
+                    {mayarForm.customerPortalUrl && (
+                      <a
+                        href={mayarForm.customerPortalUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-semibold text-[#5C7489] hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>Buka Portal</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    value={mayarForm.customerPortalUrl}
+                    onChange={(e) =>
+                      setMayarForm({ ...mayarForm, customerPortalUrl: e.target.value })
+                    }
+                    placeholder="https://....myr.id/portal"
+                    className="w-full h-11 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-mono"
+                  />
+                  <p className="text-[11px] text-[#7A8B99] mt-1">
+                    Portal mandiri pelanggan untuk cek invoice dan unduh bukti kwitansi resmi.
+                  </p>
+                </div>
               </div>
 
               <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-[#E8E2D7] space-y-4">

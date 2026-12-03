@@ -71,7 +71,7 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
       name: 'Penjualan',
       icon: ShoppingBag,
       subItems: [
-        { name: 'Pesanan & PO Strava', href: '/admin/orders' },
+        { name: 'Pesanan & Pre-Order', href: '/admin/orders' },
         { name: 'Draft Order', href: '/admin/orders/draft' },
       ],
     },
@@ -79,8 +79,8 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
       name: 'Produk',
       icon: Package,
       subItems: [
-        { name: 'Kelola Produk', href: '/admin/products' },
-        { name: 'Varian & Media Strava', href: '/admin/content/keychain-media' },
+        { name: 'Semua Produk', href: '/admin/products' },
+        { name: 'Media & Varian', href: '/admin/products/media' },
         { name: 'Stok & Inventori', href: '/admin/products/inventory' },
         { name: 'Koleksi', href: '/admin/products/collections' },
         { name: 'Ulasan', href: '/admin/products/reviews' },

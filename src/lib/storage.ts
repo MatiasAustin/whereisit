@@ -3006,6 +3006,9 @@ export function getDefaultPaymentGatewaysConfig(): PaymentGatewaysConfig {
         webhookToken: envMayarToken,
         paymentMode: 'invoice',
         expiryHours: 24,
+        payMeLink: process.env.MAYAR_PAYME_LINK || 'https://mayar.to/kalanaspaceroastery',
+        customerPortalUrl:
+          process.env.MAYAR_CUSTOMER_PORTAL_URL || 'https://kalanaspaceroastery.myr.id/portal',
       },
       clicky: {
         enabled: true,
