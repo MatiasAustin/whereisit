@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { ReactLenis } from 'lenis/react';
 
 export default function SmoothScrollProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   useEffect(() => {
@@ -18,7 +20,9 @@ export default function SmoothScrollProvider({ children }: { children: React.Rea
     return () => mediaQuery.removeEventListener('change', listener);
   }, []);
 
-  if (prefersReducedMotion) {
+  // Disable Lenis smooth-scroll hijacking on /admin routes so native 2-finger trackpad,
+  // independent sidebar scroll, kanban boards, tables, and modals always scroll smoothly.
+  if (prefersReducedMotion || pathname?.startsWith('/admin')) {
     return <>{children}</>;
   }
 
