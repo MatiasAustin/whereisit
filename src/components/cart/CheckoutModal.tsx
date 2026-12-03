@@ -6,6 +6,7 @@ import { useCart } from '@/lib/cartContext';
 import { formatRupiah } from '@/lib/utils';
 import { Order } from '@/types';
 import { X, CheckCircle2, ShieldCheck, Truck, CreditCard, ArrowLeft, QrCode } from 'lucide-react';
+import CheckoutPaymentNotice from '@/components/checkout/CheckoutPaymentNotice';
 
 const SHIPPING_CARRIERS = [
   { id: 'reg-courier', name: 'Ekspedisi Reguler (Dikirim dari Kab. Karawang)', fee: 0 },
@@ -116,6 +117,7 @@ export default function CheckoutModal() {
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-6 sm:p-8 no-scrollbar">
+          {!placedOrder && <CheckoutPaymentNotice className="mb-5" />}
           {placedOrder ? (
             /* Order Success View */
             <div className="space-y-6 text-center py-4">

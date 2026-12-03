@@ -18,6 +18,7 @@ import {
   X,
   AlertCircle,
 } from 'lucide-react';
+import CheckoutPaymentNotice from '@/components/checkout/CheckoutPaymentNotice';
 
 export default function DynamicProductPreorderPage() {
   const params = useParams();
@@ -367,6 +368,8 @@ export default function DynamicProductPreorderPage() {
             </div>
 
             <form onSubmit={handleCheckout} className="p-6 space-y-4 text-sm">
+              <CheckoutPaymentNotice />
+
               {checkoutError && (
                 <div className="p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />

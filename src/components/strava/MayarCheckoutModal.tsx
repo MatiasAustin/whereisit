@@ -20,6 +20,7 @@ import {
   MapPin,
   RefreshCw,
 } from 'lucide-react';
+import CheckoutPaymentNotice from '@/components/checkout/CheckoutPaymentNotice';
 
 interface MayarCheckoutModalProps {
   isOpen: boolean;
@@ -232,6 +233,7 @@ export default function MayarCheckoutModal({
         {/* Content Body */}
         {createdOrder ? (
           <div className="p-6 sm:p-8 overflow-y-auto space-y-6 flex-1 text-sm">
+            <CheckoutPaymentNotice />
             <div className="p-6 rounded-3xl bg-[#14191F] text-white border border-[#26333E] shadow-lg space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs uppercase font-mono font-semibold tracking-wider text-[#8BA1B4]">
@@ -334,6 +336,8 @@ export default function MayarCheckoutModal({
             onSubmit={handleSubmitCheckout}
             className="p-6 overflow-y-auto space-y-6 flex-1 text-sm"
           >
+            <CheckoutPaymentNotice />
+
             {error && (
               <div className="p-4 bg-red-50 text-red-700 text-xs rounded-2xl border border-red-200 flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

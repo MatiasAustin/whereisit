@@ -274,6 +274,9 @@ export interface StoreSettings {
   taxRate: number;
   announcementText: string;
   announcementActive: boolean;
+  checkoutNoticeActive?: boolean;
+  checkoutNoticeTitle?: string;
+  checkoutNoticeText?: string;
   shippingCarriers: { name: string; fee: number; active: boolean }[];
   paymentMethods: { name: string; type: string; active: boolean }[];
   homepageContent?: HomepageContent;
