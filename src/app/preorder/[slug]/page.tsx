@@ -19,6 +19,9 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import CheckoutPaymentNotice from '@/components/checkout/CheckoutPaymentNotice';
+import ShippingRateSelector, {
+  SelectedShippingRate,
+} from '@/components/checkout/ShippingRateSelector';
 
 export default function DynamicProductPreorderPage() {
   const params = useParams();
@@ -34,6 +37,7 @@ export default function DynamicProductPreorderPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
+  const [selectedShipping, setSelectedShipping] = useState<SelectedShippingRate | null>(null);
   const [customer, setCustomer] = useState({
     fullName: '',
     email: '',
@@ -71,12 +75,16 @@ export default function DynamicProductPreorderPage() {
 
     try {
       const subtotal = product.price * quantity;
+      const shippingFee = selectedShipping?.price || 0;
       const res = await fetch('/api/payments/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           orderType: 'store-order',
-          customer,
+          customer: {
+            ...customer,
+            postalCode: selectedShipping?.postalCode || '',
+          },
           items: [
             {
               productId: product.id,
@@ -88,8 +96,10 @@ export default function DynamicProductPreorderPage() {
             },
           ],
           subtotal,
-          shippingFee: 0,
-          shippingCarrier: 'Ekspedisi Reguler (Pre-Order)',
+          shippingFee,
+          shippingCarrier: selectedShipping
+            ? `${selectedShipping.courierName} ${selectedShipping.serviceName}`
+            : 'Ekspedisi Reguler (Pre-Order)',
           paymentMethod: 'Mayar Payment Gateway',
         }),
       });
@@ -446,11 +456,37 @@ export default function DynamicProductPreorderPage() {
                 />
               </div>
 
-              <div className="p-4 rounded-2xl bg-white border border-[#E8E2D7] flex items-center justify-between">
-                <span className="text-xs text-[#556473]">
-                  {quantity}x {selectedOption || 'Standard'}
-                </span>
-                <span className="text-base font-black text-[#14191F]">{formatRupiah(total)}</span>
+              <ShippingRateSelector
+                itemName={product.name}
+                itemValue={total}
+                weightGrams={Math.max(100, quantity * 100)}
+                selectedRate={selectedShipping}
+                onSelectRate={setSelectedShipping}
+              />
+
+              <div className="p-4 rounded-2xl bg-white border border-[#E8E2D7] space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-[#556473]">
+                  <span>
+                    {quantity}x {selectedOption || 'Standard'}
+                  </span>
+                  <span className="font-mono font-semibold">{formatRupiah(total)}</span>
+                </div>
+                {selectedShipping && (
+                  <div className="flex items-center justify-between text-xs text-[#556473]">
+                    <span>
+                      Ongkir ({selectedShipping.courierName} {selectedShipping.serviceName})
+                    </span>
+                    <span className="font-mono font-semibold">
+                      {formatRupiah(selectedShipping.price)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between pt-1.5 border-t border-[#F0EBE3]">
+                  <span className="text-xs font-semibold text-[#14191F]">Total</span>
+                  <span className="text-base font-black text-[#14191F] font-mono">
+                    {formatRupiah(total + (selectedShipping?.price || 0))}
+                  </span>
+                </div>
               </div>
 
               <button
@@ -459,7 +495,11 @@ export default function DynamicProductPreorderPage() {
                 className="w-full h-12 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>{submitting ? 'Memproses...' : `Bayar Sekarang (${formatRupiah(total)})`}</span>
+                <span>
+                  {submitting
+                    ? 'Memproses...'
+                    : `Bayar Sekarang (${formatRupiah(total + (selectedShipping?.price || 0))})`}
+                </span>
               </button>
             </form>
           </div>

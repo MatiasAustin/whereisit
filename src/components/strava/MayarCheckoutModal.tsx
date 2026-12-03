@@ -25,6 +25,9 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import CheckoutPaymentNotice from '@/components/checkout/CheckoutPaymentNotice';
+import ShippingRateSelector, {
+  SelectedShippingRate,
+} from '@/components/checkout/ShippingRateSelector';
 
 interface MayarCheckoutModalProps {
   isOpen: boolean;
@@ -54,6 +57,7 @@ export default function MayarCheckoutModal({
   const [mediaPrices, setMediaPrices] = useState<Record<string, number>>(variationPrices || {});
   const [txForm, setTxForm] = useState<TransactionFormConfig>(DEFAULT_STRAVA_TRANSACTION_FORM);
   const [txAnswers, setTxAnswers] = useState<Record<string, string>>({});
+  const [selectedShipping, setSelectedShipping] = useState<SelectedShippingRate | null>(null);
 
   const [createdOrder, setCreatedOrder] = useState<{
     orderId: string;
@@ -152,8 +156,8 @@ export default function MayarCheckoutModal({
   const currentVariation =
     availableVariations.find((v) => v.id === selectedVarId) || availableVariations[0];
   const currentPrice = mediaPrices[currentVariation.id] ?? currentVariation.price;
-  const currentShippingFee = 0;
-  const currentTotal = currentPrice;
+  const currentShippingFee = selectedShipping?.price || 0;
+  const currentTotal = currentPrice + currentShippingFee;
 
   const handleCopyOrderId = (idToCopy: string) => {
     try {
@@ -567,19 +571,44 @@ export default function MayarCheckoutModal({
               </div>
             </div>
 
+            {/* 3. Real-Time Biteship Shipping Calculator */}
+            <ShippingRateSelector
+              itemName={currentVariation.name}
+              itemValue={currentPrice}
+              weightGrams={100}
+              selectedRate={selectedShipping}
+              onSelectRate={setSelectedShipping}
+            />
+
             {/* Total Summary */}
             <div className="space-y-2 pt-2 border-t border-[#ECE6DC]">
-              <div className="p-4 rounded-2xl bg-white border border-[#E8E2D7] text-sm flex items-center justify-between gap-3">
-                <span className="text-[#556473] font-medium">
-                  {currentVariation.name}
-                </span>
-                <span className="font-black text-base text-[#14191F] font-mono">
-                  {formatRupiah(currentTotal)}
-                </span>
+              <div className="p-4 rounded-2xl bg-white border border-[#E8E2D7] text-sm space-y-1.5">
+                <div className="flex items-center justify-between gap-3 text-xs text-[#556473]">
+                  <span>{currentVariation.name}</span>
+                  <span className="font-mono font-semibold">{formatRupiah(currentPrice)}</span>
+                </div>
+                {selectedShipping && (
+                  <div className="flex items-center justify-between gap-3 text-xs text-[#556473]">
+                    <span>
+                      Ongkir ({selectedShipping.courierName} {selectedShipping.serviceName})
+                    </span>
+                    <span className="font-mono font-semibold">
+                      {formatRupiah(selectedShipping.price)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3 pt-1.5 border-t border-[#F0EBE3]">
+                  <span className="font-semibold text-[#14191F]">Total Pembayaran</span>
+                  <span className="font-black text-base text-[#14191F] font-mono">
+                    {formatRupiah(currentTotal)}
+                  </span>
+                </div>
               </div>
-              <p className="text-[11px] text-[#7A8B99] px-1">
-                * Belum termasuk ongkos kirim. Estimasi ongkir sesuai kecamatan tujuan (dari Kab. Karawang) akan dikonfirmasi sebelum pengiriman.
-              </p>
+              {!selectedShipping && (
+                <p className="text-[11px] text-[#7A8B99] px-1">
+                  * Masukkan 5 digit kode pos di atas untuk cek &amp; tambahkan ongkir otomatis, atau lanjut checkout dan ongkir dikonfirmasi via WhatsApp.
+                </p>
+              )}
             </div>
 
             {/* Submit */}
