@@ -86,7 +86,10 @@ export async function POST(request: Request) {
     const selectedGateway: PaymentGatewayId = gateway || gwConfig.activeGateway || 'mayar';
     const gwMeta =
       PAYMENT_GATEWAY_CATALOG.find((g) => g.id === selectedGateway) || PAYMENT_GATEWAY_CATALOG[0];
-    const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://whereisit-coral.vercel.app';
+    const reqOrigin = request.headers.get('origin');
+    const siteUrl =
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      (reqOrigin && reqOrigin.startsWith('http') ? reqOrigin : 'https://www.whereisitofc.store');
     const cleanEmail =
       customer?.email?.trim() && customer.email.includes('@')
         ? customer.email.trim()
@@ -162,7 +165,7 @@ export async function POST(request: Request) {
         });
       }
 
-      const redirectUrl = `${siteUrl}/track?orderId=${encodeURIComponent(order.orderNumber)}`;
+      const redirectUrl = `${siteUrl}/payment-success?orderId=${encodeURIComponent(order.orderNumber)}`;
       const lineItems = items.map((item: any) => ({
         id: item.productId,
         name: item.productName || 'WhereIsIt 3D Object',
@@ -273,7 +276,7 @@ export async function POST(request: Request) {
         ? stravaVoucher.discountAmount
         : 0;
     const total = Math.max(1000, price - stravaProductDiscount + effectiveShippingFee);
-    const redirectUrl = `${siteUrl}/preorder/keychain-strava/success?orderId=${encodeURIComponent(orderId)}`;
+    const redirectUrl = `${siteUrl}/payment-success?orderId=${encodeURIComponent(orderId)}`;
 
     const newOrder: StravaPreOrder = {
       id: orderId,

@@ -306,20 +306,54 @@ export default function OrdersPage() {
   }, []);
 
   // Update Store Order Status
-  const handleUpdateStatus = async (id: string, orderStatus: Order['orderStatus']) => {
+  const handleUpdateStatus = async (
+    id: string,
+    orderStatus: Order['orderStatus'],
+    paymentStatus?: Order['paymentStatus']
+  ) => {
     try {
-      await fetch('/api/orders', {
+      const res = await fetch('/api/orders', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, orderStatus }),
+        body: JSON.stringify({ id, orderStatus, ...(paymentStatus ? { paymentStatus } : {}) }),
       });
-      showSuccess(`Status pesanan #${id} berhasil diubah menjadi ${orderStatus}!`);
+      if (!res.ok) throw new Error('Failed');
+      showSuccess(
+        paymentStatus === 'PAID'
+          ? `Pembayaran pesanan #${id} berhasil dikonfirmasi LUNAS!`
+          : `Status pesanan #${id} berhasil diubah menjadi ${orderStatus}!`
+      );
       fetchOrders();
       if (selectedOrder && selectedOrder.id === id) {
-        setSelectedOrder((prev) => (prev ? { ...prev, orderStatus } : null));
+        setSelectedOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                orderStatus,
+                ...(paymentStatus ? { paymentStatus } : {}),
+              }
+            : null
+        );
       }
-    } catch (e) {
+    } catch {
       showError('Gagal memperbarui status pesanan.');
+    }
+  };
+
+  // Delete Store Order
+  const handleDeleteStoreOrder = async (order: Order) => {
+    if (!window.confirm(`Hapus transaksi #${order.orderNumber} (${order.customer.fullName}) secara permanen?`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/orders?id=${encodeURIComponent(order.id)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) throw new Error('Failed');
+      showSuccess(`Transaksi #${order.orderNumber} berhasil dihapus.`);
+      fetchOrders();
+    } catch {
+      showError('Gagal menghapus transaksi.');
     }
   };
 
@@ -1539,43 +1573,80 @@ export default function OrdersPage() {
                   <th className="px-6 py-3.5">Date</th>
                   <th className="px-6 py-3.5">Customer</th>
                   <th className="px-6 py-3.5">Destination</th>
-                  <th className="px-6 py-3.5">Courier & Payment</th>
-                  <th className="px-6 py-3.5">Fulfillment Stage</th>
-                  <th className="px-6 py-3.5 text-right">Total Amount</th>
+                  <th className="px-6 py-3.5">Courier &amp; Payment</th>
+                  <th className="px-6 py-3.5">Status Pesanan</th>
+                  <th className="px-6 py-3.5 text-right">Total</th>
+                  <th className="px-6 py-3.5 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F0EBE3]">
                 {loadingOrders ? (
                   <tr>
-                    <td colSpan={7} className="px-6 py-8 text-center text-[#7A8B99]">Loading store orders...</td>
+                    <td colSpan={8} className="px-6 py-8 text-center text-[#7A8B99]">Loading store orders...</td>
                   </tr>
-                ) : filteredOrders.map((o) => (
-                  <tr key={o.id} className="hover:bg-[#FAF8F5] transition-colors">
-                    <td className="px-6 py-4 font-black text-[#14191F]">#{o.orderNumber}</td>
-                    <td className="px-6 py-4 text-[#7A8B99]">{new Date(o.createdAt).toLocaleDateString()}</td>
-                    <td className="px-6 py-4">
-                      <p className="font-bold text-[#14191F]">{o.customer.fullName}</p>
-                      <p className="text-[11px] text-[#7A8B99]">{o.customer.email}</p>
-                    </td>
-                    <td className="px-6 py-4 font-medium text-[#44505C]">{o.customer.city}</td>
-                    <td className="px-6 py-4">
-                      <p className="font-semibold text-[#14191F]">{o.shippingCarrier}</p>
-                      <span className="text-[10px] text-[#5C7489] font-medium">{o.paymentMethod}</span>
-                    </td>
-                    <td className="px-6 py-4">
-                      <select
-                        value={o.orderStatus}
-                        onChange={(e) => handleUpdateStatus(o.id, e.target.value as Order['orderStatus'])}
-                        className="px-2.5 py-1 rounded-xl text-xs font-semibold bg-[#FAF8F5] border border-[#DDD5C7] text-[#14191F]"
-                      >
-                        {['PENDING', 'PROCESSING', 'PRINTING', 'SHIPPED', 'DELIVERED'].map((st) => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-6 py-4 text-right font-black text-[#14191F]">{formatRupiah(o.total)}</td>
-                  </tr>
-                ))}
+                ) : filteredOrders.map((o) => {
+                  const isPaid = o.paymentStatus === 'PAID' || o.paymentStatus === 'VERIFIED';
+                  return (
+                    <tr key={o.id} className="hover:bg-[#FAF8F5] transition-colors">
+                      <td className="px-6 py-4 font-black text-[#14191F] font-mono">#{o.orderNumber}</td>
+                      <td className="px-6 py-4 text-[#7A8B99]">{new Date(o.createdAt).toLocaleDateString('id-ID')}</td>
+                      <td className="px-6 py-4">
+                        <p className="font-bold text-[#14191F]">{o.customer.fullName}</p>
+                        <p className="text-[11px] text-[#7A8B99]">{o.customer.phone || o.customer.email}</p>
+                      </td>
+                      <td className="px-6 py-4 font-medium text-[#44505C] max-w-[180px] truncate" title={o.customer.address}>
+                        {o.customer.city}
+                      </td>
+                      <td className="px-6 py-4 space-y-1">
+                        <p className="font-semibold text-[#14191F]">{o.shippingCarrier}</p>
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            isPaid
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {o.paymentStatus}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <select
+                          value={o.orderStatus}
+                          onChange={(e) => handleUpdateStatus(o.id, e.target.value as Order['orderStatus'])}
+                          className="px-2.5 py-1 rounded-xl text-xs font-semibold bg-[#FAF8F5] border border-[#DDD5C7] text-[#14191F]"
+                        >
+                          {['PENDING', 'PROCESSING', 'PRINTING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((st) => (
+                            <option key={st} value={st}>{st}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-6 py-4 text-right font-black text-[#14191F] font-mono">{formatRupiah(o.total)}</td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {!isPaid && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateStatus(o.id, 'PROCESSING', 'PAID')}
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                              title="Konfirmasi Pembayaran Lunas"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Konfirmasi Lunas</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteStoreOrder(o)}
+                            className="p-1.5 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-600 transition-colors"
+                            title="Hapus Transaksi"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
