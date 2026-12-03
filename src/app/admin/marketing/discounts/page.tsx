@@ -14,9 +14,9 @@ export default function DiscountsPage() {
 
   const [formData, setFormData] = useState({
     code: '',
-    type: 'PERCENTAGE' as 'PERCENTAGE' | 'FIXED',
-    value: 10,
-    minPurchase: 500000,
+    type: 'FREE_SHIPPING' as 'PERCENTAGE' | 'FIXED' | 'FREE_SHIPPING',
+    value: 0,
+    minPurchase: 0,
     usageLimit: 100,
     status: 'ACTIVE' as 'ACTIVE' | 'DISABLED',
   });
@@ -134,7 +134,13 @@ export default function DiscountsPage() {
                   </td>
 
                   <td className="px-6 py-4 font-black text-[#14191F]">
-                    {d.type === 'PERCENTAGE' ? `${d.value}% OFF` : `${formatRupiah(d.value)} OFF`}
+                    {d.type === 'FREE_SHIPPING'
+                      ? d.value > 0
+                        ? `GRATIS ONGKIR (maks. ${formatRupiah(d.value)})`
+                        : 'GRATIS ONGKIR 100%'
+                      : d.type === 'PERCENTAGE'
+                      ? `${d.value}% OFF`
+                      : `${formatRupiah(d.value)} OFF`}
                   </td>
 
                   <td className="px-6 py-4 font-medium text-[#44505C]">
@@ -200,24 +206,43 @@ export default function DiscountsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#44505C] mb-1">Type</label>
+                  <label className="block text-xs font-bold text-[#44505C] mb-1">Tipe Voucher</label>
                   <select
                     value={formData.type}
-                    onChange={(e) => setFormData({ ...formData, type: e.target.value as any })}
+                    onChange={(e) => {
+                      const nextType = e.target.value as 'PERCENTAGE' | 'FIXED' | 'FREE_SHIPPING';
+                      setFormData({
+                        ...formData,
+                        type: nextType,
+                        value: nextType === 'FREE_SHIPPING' ? 0 : formData.value || 10,
+                      });
+                    }}
                     className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none"
                   >
-                    <option value="PERCENTAGE">Percentage (%)</option>
-                    <option value="FIXED">Fixed Amount (IDR)</option>
+                    <option value="FREE_SHIPPING">Gratis Ongkir (Free Shipping)</option>
+                    <option value="PERCENTAGE">Persentase (%)</option>
+                    <option value="FIXED">Potongan Nominal (IDR)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-[#44505C] mb-1">Discount Value *</label>
+                  <label className="block text-xs font-bold text-[#44505C] mb-1">
+                    {formData.type === 'FREE_SHIPPING'
+                      ? 'Maks. Potongan Ongkir (0 = 100%)'
+                      : 'Nilai Diskon *'}
+                  </label>
                   <input
                     type="number"
-                    required
+                    min={0}
+                    required={formData.type !== 'FREE_SHIPPING'}
                     value={formData.value}
                     onChange={(e) => setFormData({ ...formData, value: Number(e.target.value) })}
-                    placeholder={formData.type === 'PERCENTAGE' ? 'e.g. 15' : 'e.g. 50000'}
+                    placeholder={
+                      formData.type === 'FREE_SHIPPING'
+                        ? '0 = Gratis 100%'
+                        : formData.type === 'PERCENTAGE'
+                        ? 'cth: 15'
+                        : 'cth: 25000'
+                    }
                     className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none"
                   />
                 </div>

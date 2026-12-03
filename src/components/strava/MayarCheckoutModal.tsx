@@ -29,6 +29,7 @@ import ShippingRateSelector, {
   SelectedShippingRate,
   StructuredAddress,
 } from '@/components/checkout/ShippingRateSelector';
+import VoucherInput, { AppliedVoucher } from '@/components/checkout/VoucherInput';
 
 interface MayarCheckoutModalProps {
   isOpen: boolean;
@@ -60,6 +61,7 @@ export default function MayarCheckoutModal({
   const [txAnswers, setTxAnswers] = useState<Record<string, string>>({});
   const [selectedShipping, setSelectedShipping] = useState<SelectedShippingRate | null>(null);
   const [structuredAddress, setStructuredAddress] = useState<StructuredAddress | null>(null);
+  const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(null);
 
   const [createdOrder, setCreatedOrder] = useState<{
     orderId: string;
@@ -159,7 +161,8 @@ export default function MayarCheckoutModal({
     availableVariations.find((v) => v.id === selectedVarId) || availableVariations[0];
   const currentPrice = mediaPrices[currentVariation.id] ?? currentVariation.price;
   const currentShippingFee = selectedShipping?.price || 0;
-  const currentTotal = currentPrice + currentShippingFee;
+  const currentDiscount = appliedVoucher?.discountAmount || 0;
+  const currentTotal = Math.max(1000, currentPrice + currentShippingFee - currentDiscount);
 
   const handleCopyOrderId = (idToCopy: string) => {
     try {
@@ -249,6 +252,7 @@ export default function MayarCheckoutModal({
           variationId: selectedVarId,
           shippingRegion,
           shippingFee: currentShippingFee,
+          voucherCode: appliedVoucher?.code || undefined,
           existingOrderId: createdOrder?.orderId,
           gateway: activeGateway,
         }),
@@ -610,6 +614,14 @@ export default function MayarCheckoutModal({
               onAddressChange={setStructuredAddress}
             />
 
+            {/* 4. Kode Voucher / Promo */}
+            <VoucherInput
+              subtotal={currentPrice}
+              shippingFee={currentShippingFee}
+              appliedVoucher={appliedVoucher}
+              onApplyVoucher={setAppliedVoucher}
+            />
+
             {/* Total Summary */}
             <div className="space-y-2 pt-2 border-t border-[#ECE6DC]">
               <div className="p-4 rounded-2xl bg-white border border-[#E8E2D7] text-sm space-y-1.5">
@@ -625,6 +637,12 @@ export default function MayarCheckoutModal({
                     <span className="font-mono font-semibold">
                       {formatRupiah(selectedShipping.price)}
                     </span>
+                  </div>
+                )}
+                {appliedVoucher && currentDiscount > 0 && (
+                  <div className="flex items-center justify-between gap-3 text-xs text-emerald-700 font-semibold">
+                    <span>Voucher ({appliedVoucher.code})</span>
+                    <span className="font-mono">-{formatRupiah(currentDiscount)}</span>
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-3 pt-1.5 border-t border-[#F0EBE3]">

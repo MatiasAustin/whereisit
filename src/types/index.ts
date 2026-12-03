@@ -142,8 +142,8 @@ export interface Customer {
 export interface Discount {
   id: string;
   code: string;
-  type: 'PERCENTAGE' | 'FIXED';
-  value: number; // percentage (e.g. 15) or amount in IDR (e.g. 50000)
+  type: 'PERCENTAGE' | 'FIXED' | 'FREE_SHIPPING';
+  value: number; // percentage (e.g. 15), fixed IDR (e.g. 50000), or max shipping cap IDR (0 = 100% free shipping)
   minPurchase?: number;
   usageLimit?: number;
   usageCount: number;

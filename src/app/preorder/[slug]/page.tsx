@@ -23,6 +23,7 @@ import ShippingRateSelector, {
   SelectedShippingRate,
   StructuredAddress,
 } from '@/components/checkout/ShippingRateSelector';
+import VoucherInput, { AppliedVoucher } from '@/components/checkout/VoucherInput';
 
 export default function DynamicProductPreorderPage() {
   const params = useParams();
@@ -40,6 +41,7 @@ export default function DynamicProductPreorderPage() {
   const [checkoutError, setCheckoutError] = useState('');
   const [selectedShipping, setSelectedShipping] = useState<SelectedShippingRate | null>(null);
   const [structuredAddress, setStructuredAddress] = useState<StructuredAddress | null>(null);
+  const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(null);
   const [customer, setCustomer] = useState({
     fullName: '',
     email: '',
@@ -103,6 +105,7 @@ export default function DynamicProductPreorderPage() {
           ],
           subtotal,
           shippingFee,
+          voucherCode: appliedVoucher?.code || undefined,
           shippingCarrier: selectedShipping
             ? `${selectedShipping.courierName} ${selectedShipping.serviceName}`
             : 'Ekspedisi Reguler (Pre-Order)',
@@ -447,6 +450,13 @@ export default function DynamicProductPreorderPage() {
                 onAddressChange={setStructuredAddress}
               />
 
+              <VoucherInput
+                subtotal={total}
+                shippingFee={selectedShipping?.price || 0}
+                appliedVoucher={appliedVoucher}
+                onApplyVoucher={setAppliedVoucher}
+              />
+
               <div className="p-4 rounded-2xl bg-white border border-[#E8E2D7] space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-[#556473]">
                   <span>
@@ -464,10 +474,23 @@ export default function DynamicProductPreorderPage() {
                     </span>
                   </div>
                 )}
+                {appliedVoucher && appliedVoucher.discountAmount > 0 && (
+                  <div className="flex items-center justify-between text-xs text-emerald-700 font-semibold">
+                    <span>Voucher ({appliedVoucher.code})</span>
+                    <span className="font-mono">
+                      -{formatRupiah(appliedVoucher.discountAmount)}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between pt-1.5 border-t border-[#F0EBE3]">
                   <span className="text-xs font-semibold text-[#14191F]">Total</span>
                   <span className="text-base font-black text-[#14191F] font-mono">
-                    {formatRupiah(total + (selectedShipping?.price || 0))}
+                    {formatRupiah(
+                      Math.max(
+                        1000,
+                        total + (selectedShipping?.price || 0) - (appliedVoucher?.discountAmount || 0)
+                      )
+                    )}
                   </span>
                 </div>
               </div>
@@ -481,7 +504,14 @@ export default function DynamicProductPreorderPage() {
                 <span>
                   {submitting
                     ? 'Memproses...'
-                    : `Bayar Sekarang (${formatRupiah(total + (selectedShipping?.price || 0))})`}
+                    : `Bayar Sekarang (${formatRupiah(
+                        Math.max(
+                          1000,
+                          total +
+                            (selectedShipping?.price || 0) -
+                            (appliedVoucher?.discountAmount || 0)
+                        )
+                      )})`}
                 </span>
               </button>
             </form>

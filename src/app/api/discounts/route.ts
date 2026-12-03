@@ -16,13 +16,13 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    if (!body.code || !body.value) {
+    if (!body.code || (body.type !== 'FREE_SHIPPING' && !body.value)) {
       return NextResponse.json({ success: false, error: 'Code and value are required' }, { status: 400 });
     }
     const newDiscount = await createDiscount({
       code: body.code.toUpperCase().trim(),
       type: body.type || 'PERCENTAGE',
-      value: Number(body.value),
+      value: body.value !== undefined && body.value !== '' ? Number(body.value) : 0,
       minPurchase: body.minPurchase ? Number(body.minPurchase) : 0,
       usageLimit: body.usageLimit ? Number(body.usageLimit) : undefined,
       status: body.status || 'ACTIVE',

@@ -12,7 +12,10 @@ import {
   getOrderById,
   updateOrderStatus,
   getPaymentGatewaysConfig,
+  getDiscounts,
+  updateDiscount,
 } from '@/lib/storage';
+import { calculateVoucherDiscount } from '@/lib/voucherHelper';
 import { PaymentGatewayId, StravaPreOrder } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -60,6 +63,7 @@ export async function POST(request: Request) {
       shippingCarrier,
       paymentMethod,
       gateway,
+      voucherCode,
     } = body;
 
     if (!customer?.fullName?.trim()) {
@@ -88,6 +92,31 @@ export async function POST(request: Request) {
         ? customer.email.trim()
         : `${customer.phone.replace(/\D/g, '')}@whereisit.studio`;
 
+    // Helper: validate & compute server-side voucher discount
+    const applyServerVoucher = async (sub: number, ship: number) => {
+      const cleanCode = String(voucherCode || '').trim().toUpperCase();
+      if (!cleanCode) return { discountAmount: 0, effectiveShipping: ship, appliedCode: '' };
+      try {
+        const all = await getDiscounts();
+        const found = all.find(
+          (d) =>
+            String(d.code || '').trim().toUpperCase() === cleanCode &&
+            d.status === 'ACTIVE' &&
+            (!d.usageLimit || d.usageCount < d.usageLimit) &&
+            (!d.endsAt || new Date(d.endsAt).getTime() >= Date.now()) &&
+            (!d.minPurchase || sub >= d.minPurchase)
+        );
+        if (!found) return { discountAmount: 0, effectiveShipping: ship, appliedCode: '' };
+        const { discountAmount } = calculateVoucherDiscount(found, sub, ship);
+        const effectiveShipping =
+          found.type === 'FREE_SHIPPING' ? Math.max(0, ship - discountAmount) : ship;
+        await updateDiscount(found.id, { usageCount: (found.usageCount || 0) + 1 }).catch(() => {});
+        return { discountAmount, effectiveShipping, appliedCode: found.code };
+      } catch {
+        return { discountAmount: 0, effectiveShipping: ship, appliedCode: '' };
+      }
+    };
+
     // =========================================================================
     // FLOW A: REGULAR STORE CART ORDER
     // =========================================================================
@@ -102,8 +131,12 @@ export async function POST(request: Request) {
       const computedSubtotal =
         Number(subtotal) ||
         items.reduce((acc: number, item: any) => acc + Number(item.price) * Number(item.quantity || 1), 0);
-      const computedShipping = Number(rawShippingFee) || 0;
-      const total = computedSubtotal + computedShipping;
+      const rawShip = Number(rawShippingFee) || 0;
+      const voucherRes = await applyServerVoucher(computedSubtotal, rawShip);
+      const computedShipping = voucherRes.effectiveShipping;
+      const productDiscount =
+        voucherRes.appliedCode && computedShipping === rawShip ? voucherRes.discountAmount : 0;
+      const total = Math.max(1000, computedSubtotal - productDiscount + computedShipping);
 
       let order = existingOrderId ? await getOrderById(existingOrderId) : undefined;
       if (!order) {
@@ -233,7 +266,13 @@ export async function POST(request: Request) {
     }
 
     const price = variation.price;
-    const total = price + shippingFee;
+    const stravaVoucher = await applyServerVoucher(price, shippingFee);
+    const effectiveShippingFee = stravaVoucher.effectiveShipping;
+    const stravaProductDiscount =
+      stravaVoucher.appliedCode && effectiveShippingFee === shippingFee
+        ? stravaVoucher.discountAmount
+        : 0;
+    const total = Math.max(1000, price - stravaProductDiscount + effectiveShippingFee);
     const redirectUrl = `${siteUrl}/preorder/keychain-strava/success?orderId=${encodeURIComponent(orderId)}`;
 
     const newOrder: StravaPreOrder = {
@@ -249,11 +288,16 @@ export async function POST(request: Request) {
         address: customer.address.trim(),
         city: customer.city?.trim() || validRegion,
         postalCode: customer.postalCode?.trim() || '',
-        notes: customer.notes?.trim() || '',
+        notes: [
+          customer.notes?.trim() || '',
+          stravaVoucher.appliedCode ? `Voucher: ${stravaVoucher.appliedCode} (-Rp${stravaVoucher.discountAmount.toLocaleString('id-ID')})` : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
       },
       price,
       subtotal: price,
-      shippingFee,
+      shippingFee: effectiveShippingFee,
       shippingRegion: validRegion,
       total,
       status:
