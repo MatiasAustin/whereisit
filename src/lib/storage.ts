@@ -596,6 +596,32 @@ export async function updateProduct(id: string, updates: Partial<Product>): Prom
   }
   saveProducts(localList);
 
+  // Keep Strava landing hero in sync when the Keychain Strava catalog cover is edited
+  if (
+    supabase &&
+    (updated.id === 'prod-strava-keychain' || updated.slug === 'keychain-strava') &&
+    Array.isArray(updates.images) &&
+    updated.images[0]
+  ) {
+    try {
+      const { data: mediaRow } = await supabase
+        .from('store_settings')
+        .select('data')
+        .eq('id', 'strava_media')
+        .maybeSingle();
+      await supabase.from('store_settings').upsert(
+        {
+          id: 'strava_media',
+          data: { ...(mediaRow?.data || {}), heroImage: updated.images[0], updatedAt: updated.updatedAt },
+          updated_at: updated.updatedAt,
+        },
+        { onConflict: 'id' }
+      );
+    } catch (syncErr) {
+      console.warn('Could not sync product cover to strava_media:', syncErr);
+    }
+  }
+
   return updated;
 }
 
@@ -2498,6 +2524,9 @@ export function getDefaultStravaMediaConfig(): StravaMediaConfig {
 export async function getStravaMediaConfig(): Promise<StravaMediaConfig> {
   const fallback = getDefaultStravaMediaConfig();
   const supabase = await getResolvedSupabaseServerClient();
+  const isDummyHero = (src?: string) =>
+    !src || /\/images\/strava-keychain\/keychain-0\d\.jpg$/i.test(src);
+
   if (supabase) {
     try {
       const { data, error } = await supabase
@@ -2505,16 +2534,39 @@ export async function getStravaMediaConfig(): Promise<StravaMediaConfig> {
         .select('data')
         .eq('id', 'strava_media')
         .maybeSingle();
+
+      const stored = (!error && data?.data ? data.data : {}) as Partial<StravaMediaConfig>;
+      const merged: StravaMediaConfig = {
+        ...fallback,
+        ...stored,
+        customVariations: (stored as any)?.customVariations || fallback.customVariations,
+        variationPrices: {
+          ...fallback.variationPrices,
+          ...((stored as any)?.variationPrices || {}),
+        },
+      };
+
+      // Single source of truth for cover: product catalog cover (images[0]) wins over missing/dummy hero
+      if (isDummyHero(stored.heroImage)) {
+        try {
+          const { data: prod } = await supabase
+            .from('products')
+            .select('images')
+            .eq('id', 'prod-strava-keychain')
+            .maybeSingle();
+          const cover = Array.isArray(prod?.images) ? prod!.images[0] : '';
+          if (cover && !isDummyHero(cover)) {
+            merged.heroImage = cover;
+          } else if (isDummyHero(merged.heroImage)) {
+            merged.heroImage = '';
+          }
+        } catch {
+          if (isDummyHero(merged.heroImage)) merged.heroImage = '';
+        }
+      }
+
       if (!error && data?.data) {
-        return {
-          ...fallback,
-          ...(data.data as Partial<StravaMediaConfig>),
-          customVariations: (data.data as any)?.customVariations || fallback.customVariations,
-          variationPrices: {
-            ...fallback.variationPrices,
-            ...((data.data as any)?.variationPrices || {}),
-          },
-        };
+        return merged;
       }
     } catch {}
   }
