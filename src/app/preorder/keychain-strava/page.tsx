@@ -206,35 +206,22 @@ export default function StravaKeychainLandingPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
+              <div className="max-w-3xl mx-auto space-y-4 mt-8">
                 {dynamicVariations.map((v) => (
                   <div
                     key={v.id}
-                    className={`p-6 rounded-3xl border flex flex-col justify-between transition-all ${
+                    className={`p-5 sm:p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-5 transition-all hover:border-[#8BA1B4] ${
                       v.isPopular
-                        ? 'bg-white border-[#5C7489] shadow-md'
-                        : 'bg-white border-[#E8E2D7] shadow-xs'
+                        ? 'bg-white border-[#5C7489] shadow-sm'
+                        : 'bg-white border-[#E8E2D7] shadow-2xs'
                     }`}
                   >
-                    <div className="space-y-4">
-                      {v.image && (
-                        <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden bg-[#14191F]">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={v.image}
-                            alt={v.name}
-                            width={512}
-                            height={512}
-                            className="w-full h-full object-cover object-center"
-                          />
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-lg font-bold text-[#14191F]">{v.name}</h3>
+                    <div className="space-y-2.5 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base sm:text-lg font-bold text-[#14191F]">{v.name}</h3>
                         {v.badge && (
                           <span
-                            className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${
                               v.isPopular
                                 ? 'bg-[#5C7489] text-white'
                                 : 'bg-[#EDF3F7] text-[#3E5161]'
@@ -245,33 +232,35 @@ export default function StravaKeychainLandingPage() {
                         )}
                       </div>
 
-                      <div className="text-2xl font-black text-[#14191F]">
+                      <p className="text-xs text-[#556473] leading-relaxed">{v.shortDesc}</p>
+
+                      {v.features && v.features.length > 0 && (
+                        <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-[#556473] pt-1">
+                          {v.features.slice(0, 3).map((f, i) => (
+                            <li key={i} className="inline-flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              <span>{f}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between gap-3 pt-4 sm:pt-0 border-t sm:border-t-0 border-[#F0EBE3] shrink-0">
+                      <div className="text-xl sm:text-2xl font-black text-[#14191F] font-mono">
                         {formatRupiah(v.price)}
                       </div>
 
-                      <p className="text-xs text-[#556473] leading-relaxed">{v.shortDesc}</p>
-
-                      <ul className="space-y-2 text-xs text-[#556473] pt-2 border-t border-[#ECE6DC]">
-                        {v.features.slice(0, 4).map((f, i) => (
-                          <li key={i} className="flex items-center gap-2">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            <span>{f}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="pt-6">
                       <button
                         type="button"
                         onClick={() => handleOpenCheckout(v.id)}
-                        className={`w-full h-11 px-5 rounded-full font-semibold text-xs transition-all flex items-center justify-center gap-2 ${
+                        className={`h-10 px-5 rounded-full font-semibold text-xs transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap ${
                           v.isPopular
                             ? 'bg-[#14191F] hover:bg-[#5C7489] text-white'
                             : 'bg-[#FAF8F5] hover:bg-[#14191F] text-[#14191F] hover:text-white border border-[#DDD5C7]'
                         }`}
                       >
-                        <span>Pilih {v.name}</span>
+                        <span>Pilih Varian</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>

@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
-import { Upload, X, Check, Image as ImageIcon, Sparkles, RefreshCw } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Upload, X, Sparkles, RefreshCw, Crop } from 'lucide-react';
 import { compressImage, CompressionOptions, CompressionResult } from '@/lib/imageCompression';
+import ImageCropModal, { CropRatioPreset } from '@/components/ui/ImageCropModal';
 
 interface ImageUploadWithCompressProps {
   value?: string;
@@ -11,17 +12,31 @@ interface ImageUploadWithCompressProps {
   helperText?: string;
   compressionOptions?: CompressionOptions;
   aspectRatio?: 'square' | 'video' | 'wide' | 'auto';
+  cropPreset?: CropRatioPreset;
+  disableCrop?: boolean;
   accept?: string;
   className?: string;
+}
+
+function resolveDefaultCropPreset(
+  aspectRatio: 'square' | 'video' | 'wide' | 'auto',
+  explicitPreset?: CropRatioPreset
+): CropRatioPreset {
+  if (explicitPreset) return explicitPreset;
+  if (aspectRatio === 'square') return '1:1';
+  if (aspectRatio === 'video' || aspectRatio === 'wide') return '16:9';
+  return 'original';
 }
 
 export default function ImageUploadWithCompress({
   value,
   onChange,
   label = 'Upload Image',
-  helperText = 'PNG, JPG, WebP up to 10MB (auto-compressed on select)',
+  helperText = 'PNG, JPG, WebP up to 10MB (auto-compressed & crop on select)',
   compressionOptions,
   aspectRatio = 'auto',
+  cropPreset,
+  disableCrop = false,
   accept = 'image/png,image/jpeg,image/webp,image/svg+xml',
   className = '',
 }: ImageUploadWithCompressProps) {
@@ -36,28 +51,57 @@ export default function ImageUploadWithCompress({
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const processFile = async (file: File) => {
-    const isIco = file.name.toLowerCase().endsWith('.ico');
-    if (!file.type.startsWith('image/') && !isIco) {
-      alert('Silakan pilih file gambar yang valid (PNG, JPG, WebP, SVG, atau ICO)');
-      return;
-    }
+  // Crop modal state
+  const [cropOpen, setCropOpen] = useState(false);
+  const [cropSrc, setCropSrc] = useState('');
+  const [pendingRawFile, setPendingRawFile] = useState<File | null>(null);
+  const [pendingObjectUrl, setPendingObjectUrl] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (pendingObjectUrl) URL.revokeObjectURL(pendingObjectUrl);
+    };
+  }, [pendingObjectUrl]);
+
+  const closeCropModal = () => {
+    setCropOpen(false);
+    setCropSrc('');
+    setPendingRawFile(null);
+    if (pendingObjectUrl) {
+      URL.revokeObjectURL(pendingObjectUrl);
+      setPendingObjectUrl(null);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const compressAndUploadFile = async (file: File, originalSizeOverride?: number) => {
     setCompressing(true);
     setStats(null);
 
     try {
       const result: CompressionResult = await compressImage(file, compressionOptions);
+      const origSize = originalSizeOverride || result.originalSize;
+      const savedPct = Math.max(
+        0,
+        Math.round(((origSize - result.compressedSize) / Math.max(1, origSize)) * 100)
+      );
+
       setStats({
-        original: result.originalSizeFormatted,
+        original:
+          origSize >= 1024 * 1024
+            ? `${(origSize / (1024 * 1024)).toFixed(1)} MB`
+            : `${Math.round(origSize / 1024)} KB`,
         compressed: result.compressedSizeFormatted,
-        saved: result.savedPercent,
-        dimensions: result.width && result.height ? `${result.width}x${result.height}` : 'SVG',
-        format: result.file.type === 'image/webp' ? 'WebP' : result.file.type.replace('image/', '').toUpperCase(),
+        saved: savedPct,
+        dimensions: result.width && result.height ? `${result.width}x${result.height}` : 'SVG/ICO',
+        format:
+          result.file.type === 'image/webp'
+            ? 'WebP'
+            : result.file.type.replace('image/', '').toUpperCase(),
       });
 
-      // Attempt uploading compressed asset to Supabase Storage / server upload endpoint first
-      // so database JSON payloads stay compact instead of embedding large base64 strings
       let finalUrl = result.dataUrl;
       try {
         const formData = new FormData();
@@ -79,16 +123,42 @@ export default function ImageUploadWithCompress({
       onChange(finalUrl);
     } catch (err) {
       console.error('Image compression failed:', err);
-      alert('Failed to process and compress image');
+      alert('Gagal memproses dan mengompresi gambar');
     } finally {
       setCompressing(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     }
+  };
+
+  const handleSelectedFile = (file: File) => {
+    const isIco = file.name.toLowerCase().endsWith('.ico');
+    const isSvg = file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg');
+
+    if (!file.type.startsWith('image/') && !isIco) {
+      alert('Silakan pilih file gambar yang valid (PNG, JPG, WebP, SVG, atau ICO)');
+      return;
+    }
+
+    // SVG & ICO skip raster crop modal and upload directly
+    if (disableCrop || isSvg || isIco) {
+      compressAndUploadFile(file);
+      return;
+    }
+
+    if (pendingObjectUrl) URL.revokeObjectURL(pendingObjectUrl);
+    const objUrl = URL.createObjectURL(file);
+    setPendingObjectUrl(objUrl);
+    setPendingRawFile(file);
+    setCropSrc(objUrl);
+    setCropOpen(true);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      processFile(file);
+      handleSelectedFile(file);
     }
   };
 
@@ -97,8 +167,15 @@ export default function ImageUploadWithCompress({
     setDragOver(false);
     const file = e.dataTransfer.files?.[0];
     if (file) {
-      processFile(file);
+      handleSelectedFile(file);
     }
+  };
+
+  const handleOpenRecrop = () => {
+    if (!value) return;
+    setPendingRawFile(null);
+    setCropSrc(value);
+    setCropOpen(true);
   };
 
   const handleClear = (e: React.MouseEvent) => {
@@ -117,6 +194,13 @@ export default function ImageUploadWithCompress({
     auto: 'min-h-[160px]',
   }[aspectRatio];
 
+  const canRecropCurrent =
+    Boolean(value) &&
+    !disableCrop &&
+    !value!.toLowerCase().endsWith('.svg') &&
+    !value!.toLowerCase().endsWith('.ico') &&
+    !value!.startsWith('data:image/svg');
+
   return (
     <div className={`space-y-2 ${className}`}>
       {label && <label className="block text-xs font-bold text-[#44505C]">{label}</label>}
@@ -131,25 +215,48 @@ export default function ImageUploadWithCompress({
 
       {value ? (
         <div className="relative group rounded-2xl overflow-hidden border border-[#DDD5C7] bg-[#FAF8F5] p-2 flex flex-col items-center">
-          <div className={`relative w-full ${aspectClass} max-h-56 rounded-xl overflow-hidden bg-[#ECE6DC]/50 flex items-center justify-center`}>
+          <div
+            className={`relative w-full ${aspectClass} max-h-56 rounded-xl overflow-hidden bg-[#ECE6DC]/50 flex items-center justify-center`}
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={value}
               alt="Uploaded Preview"
               className="w-full h-full object-contain"
             />
+            {compressing && (
+              <div className="absolute inset-0 bg-white/80 backdrop-blur-xs flex flex-col items-center justify-center gap-2">
+                <RefreshCw className="w-5 h-5 text-[#5C7489] animate-spin" />
+                <span className="text-[11px] font-semibold text-[#14191F]">
+                  Mengompresi &amp; mengunggah...
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Action overlay */}
-          <div className="mt-2.5 w-full flex items-center justify-between text-xs px-2">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="text-[#5C7489] hover:text-[#14191F] font-semibold flex items-center gap-1.5 transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Change Image</span>
-            </button>
+          {/* Action bar */}
+          <div className="mt-2.5 w-full flex flex-wrap items-center justify-between gap-2 text-xs px-1.5">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="text-[#5C7489] hover:text-[#14191F] font-semibold flex items-center gap-1 transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Ganti</span>
+              </button>
+
+              {canRecropCurrent && (
+                <button
+                  type="button"
+                  onClick={handleOpenRecrop}
+                  className="text-[#14191F] hover:text-[#5C7489] font-semibold flex items-center gap-1 transition-colors"
+                >
+                  <Crop className="w-3.5 h-3.5" />
+                  <span>Crop / Posisi</span>
+                </button>
+              )}
+            </div>
 
             <button
               type="button"
@@ -157,7 +264,7 @@ export default function ImageUploadWithCompress({
               className="text-red-500 hover:text-red-700 font-semibold flex items-center gap-1 transition-colors"
             >
               <X className="w-3.5 h-3.5" />
-              <span>Remove</span>
+              <span>Hapus</span>
             </button>
           </div>
 
@@ -166,10 +273,13 @@ export default function ImageUploadWithCompress({
             <div className="mt-2 w-full p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex flex-wrap items-center justify-between gap-2 font-medium">
               <span className="flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Auto-Compressed ({stats.format} • {stats.dimensions})</span>
+                <span>
+                  Auto-Compressed ({stats.format} • {stats.dimensions})
+                </span>
               </span>
               <span>
-                {stats.original} → <strong className="font-mono">{stats.compressed}</strong> ({stats.saved}% saved)
+                {stats.original} → <strong className="font-mono">{stats.compressed}</strong> (
+                {stats.saved}% hemat)
               </span>
             </div>
           )}
@@ -192,7 +302,9 @@ export default function ImageUploadWithCompress({
           {compressing ? (
             <div className="py-4 flex flex-col items-center space-y-2">
               <RefreshCw className="w-6 h-6 text-[#5C7489] animate-spin" />
-              <p className="text-xs font-semibold text-[#14191F]">Optimizing & Auto-Compressing image...</p>
+              <p className="text-xs font-semibold text-[#14191F]">
+                Mengompresi &amp; mengunggah gambar...
+              </p>
             </div>
           ) : (
             <>
@@ -200,19 +312,41 @@ export default function ImageUploadWithCompress({
                 <Upload className="w-5 h-5" />
               </div>
               <p className="text-xs font-bold text-[#14191F]">
-                Click or drag & drop to upload
+                Klik atau seret gambar untuk upload
               </p>
-              <p className="text-[11px] text-[#7A8B99] mt-1">
-                {helperText}
-              </p>
+              <p className="text-[11px] text-[#7A8B99] mt-1">{helperText}</p>
               <span className="mt-2.5 inline-flex items-center gap-1 text-[10px] text-[#5C7489] font-semibold bg-[#EDF3F7] px-2.5 py-0.5 rounded-full border border-[#D5E1E9]">
                 <Sparkles className="w-3 h-3" />
-                <span>Auto-Compress Active</span>
+                <span>Crop, Reposisi &amp; Auto-Compress Aktif</span>
               </span>
             </>
           )}
         </div>
       )}
+
+      {/* Interactive Crop & Reposition Modal */}
+      <ImageCropModal
+        isOpen={cropOpen}
+        imageSrc={cropSrc}
+        fileName={pendingRawFile?.name || 'image.webp'}
+        initialPreset={resolveDefaultCropPreset(aspectRatio, cropPreset)}
+        compressionOptions={compressionOptions}
+        onCancel={closeCropModal}
+        onSkipCrop={
+          pendingRawFile
+            ? () => {
+                const raw = pendingRawFile;
+                closeCropModal();
+                compressAndUploadFile(raw);
+              }
+            : undefined
+        }
+        onConfirm={(croppedFile) => {
+          const origSize = pendingRawFile?.size;
+          closeCropModal();
+          compressAndUploadFile(croppedFile, origSize);
+        }}
+      />
     </div>
   );
 }

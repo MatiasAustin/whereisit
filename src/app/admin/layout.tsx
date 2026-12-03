@@ -114,7 +114,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </div>
       ) : (
-        <div className="h-screen overflow-hidden bg-[#F7F6F2] flex text-[#14191F]">
+        <div data-lenis-prevent className="h-screen overflow-hidden bg-[#F7F6F2] flex text-[#14191F]">
           <AdminSidebar
             isOpen={mobileSidebarOpen}
             onClose={() => setMobileSidebarOpen(false)}

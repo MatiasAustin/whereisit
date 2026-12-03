@@ -294,13 +294,18 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-md overflow-y-auto">
-      <div 
-        className="relative w-full max-w-3xl bg-white text-[#14191F] rounded-3xl shadow-2xl border border-[#E5DFD4] my-6 max-h-[92vh] flex flex-col overflow-hidden"
+    <div
+      data-lenis-prevent
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-md"
+    >
+      <div
+        data-lenis-prevent
+        className="relative w-full max-w-3xl bg-white text-[#14191F] rounded-3xl shadow-2xl border border-[#E5DFD4] max-h-[92vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-5 sm:p-6 border-b border-[#ECE6DC] bg-[#FAF8F5] flex items-center justify-between">
+        <div className="p-5 sm:p-6 border-b border-[#ECE6DC] bg-[#FAF8F5] flex items-center justify-between shrink-0">
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] uppercase font-bold tracking-widest text-[#5C7489]">
@@ -323,7 +328,11 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6 no-scrollbar">
+        <form
+          onSubmit={handleSubmit}
+          data-lenis-prevent
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-7 space-y-6"
+        >
           {error && (
             <div className="p-3.5 bg-red-50 text-red-700 text-xs rounded-xl border border-red-200 font-medium">
               {error}
