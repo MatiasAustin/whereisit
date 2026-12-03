@@ -17,7 +17,7 @@ export const STRAVA_PRODUCT_CONFIG = {
     'Rute 3D timbul dengan aksen garis oranye khas Strava',
     'Plat data akurat: Peta, Jarak (KM), Pace, dan Waktu tempuh',
     'Pilihan varian Tanpa Kartu, E-Money, atau BCA Flazz aktif',
-    'Ukuran proporsional 5.7x9.4 cm dengan ring logam',
+    'Ukuran proporsional 60mm x 110mm dengan ring logam',
   ],
 
   sourceOfTruth: {
@@ -42,13 +42,13 @@ export const STRAVA_PRODUCT_CONFIG = {
   variations: [
     {
       id: 'var-57x94',
-      name: '5.7x9.4 cm',
+      name: '60mm x 110mm',
       price: 119000,
       image: '/images/strava-keychain/keychain-04.jpg',
       badge: 'Tanpa Kartu',
-      shortDesc: 'Keychain rute Strava 3D ukuran 5.7x9.4 cm tanpa chip kartu tap.',
+      shortDesc: 'Keychain rute Strava 3D ukuran 60mm x 110mm tanpa chip kartu tap.',
       features: [
-        'Cetak 3D rute lari custom (5.7x9.4 cm)',
+        'Cetak 3D rute lari custom (60mm x 110mm)',
         'Peta rute, jarak, pace, & waktu tempuh',
         'Garis rute timbul oranye khas Strava',
         'Termasuk ring gantungan kunci',
@@ -57,14 +57,14 @@ export const STRAVA_PRODUCT_CONFIG = {
     },
     {
       id: 'var-emoney',
-      name: '5.7x9.4 cm Emoney',
+      name: '60mm x 110mm Emoney',
       price: 180000,
       image: '/images/strava-keychain/keychain-05.jpg',
       badge: 'Populer',
       isPopular: true,
-      shortDesc: 'Keychain rute Strava 3D ukuran 5.7x9.4 cm dengan chip E-Money aktif.',
+      shortDesc: 'Keychain rute Strava 3D ukuran 60mm x 110mm dengan chip E-Money aktif.',
       features: [
-        'Cetak 3D rute lari custom (5.7x9.4 cm)',
+        'Cetak 3D rute lari custom (60mm x 110mm)',
         'Chip E-Money terintegrasi & siap tap',
         'Peta rute, jarak, pace, & waktu tempuh',
         'Termasuk ring gantungan kunci',
@@ -74,13 +74,13 @@ export const STRAVA_PRODUCT_CONFIG = {
     },
     {
       id: 'var-flazz',
-      name: '5.7x9.4 cm Flazz',
+      name: '60mm x 110mm Flazz',
       price: 220000,
       image: '/images/strava-keychain/keychain-06.jpg',
       badge: 'Varian Flazz',
-      shortDesc: 'Keychain rute Strava 3D ukuran 5.7x9.4 cm dengan chip BCA Flazz aktif.',
+      shortDesc: 'Keychain rute Strava 3D ukuran 60mm x 110mm dengan chip BCA Flazz aktif.',
       features: [
-        'Cetak 3D rute lari custom (5.7x9.4 cm)',
+        'Cetak 3D rute lari custom (60mm x 110mm)',
         'Chip BCA Flazz terintegrasi & siap tap',
         'Peta rute, jarak, pace, & waktu tempuh',
         'Termasuk ring gantungan kunci',
@@ -175,7 +175,7 @@ export const STRAVA_PRODUCT_CONFIG = {
 
   whatYouGet: [
     {
-      title: 'Keychain 3D Custom (5.7x9.4 cm)',
+      title: 'Keychain 3D Custom (60mm x 110mm)',
       desc: 'Cetak 3D timbul dengan garis rute oranye khas Strava.',
     },
     {
@@ -230,7 +230,7 @@ export const STRAVA_PRODUCT_CONFIG = {
     },
     {
       q: 'Apa perbedaan 3 varian yang tersedia?',
-      a: 'Varian 5.7x9.4 cm (Rp119.000) khusus gantungan kunci visual tanpa chip kartu. Varian E-Money (Rp180.000) dan Flazz (Rp220.000) sudah menanamkan chip kartu tap aktif di dalamnya.',
+      a: 'Varian 60mm x 110mm (Rp119.000) khusus gantungan kunci visual tanpa chip kartu. Varian E-Money (Rp180.000) dan Flazz (Rp220.000) sudah menanamkan chip kartu tap aktif di dalamnya.',
     },
     {
       q: 'Berapa lama proses pengerjaan?',

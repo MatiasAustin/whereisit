@@ -93,7 +93,7 @@ export async function POST(request: Request) {
         assignedMachine,
         notes,
         status = 'Desain Dikonfirmasi',
-        variationName = '5.7x9.4 cm',
+        variationName = '60mm x 110mm',
         price = 119000,
       } = body;
 
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
         orderNumber: orderId,
         productType: 'keychain-strava',
         variationId: 'var-57x94',
-        variationName: variationName || '5.7x9.4 cm',
+        variationName: variationName || '60mm x 110mm',
         customer: {
           fullName: customerName.trim(),
           phone: phone.trim(),

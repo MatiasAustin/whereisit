@@ -169,7 +169,7 @@ export default function StravaKeychainLandingPage() {
                       Strava x WhereIsIt
                     </span>
                     <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#5C7489] text-white">
-                      5.7 x 9.4 cm
+                      60mm x 110mm
                     </span>
                   </div>
 

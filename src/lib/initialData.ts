@@ -13,10 +13,10 @@ export const INITIAL_PRODUCTS: Product[] = [
     description:
       'Gantungan Kunci Rute Lari Custom 3D Print — Strava x whereisit? rute lari kamu, sekarang bisa dipegang. gantungan kunci 3d print dari rute strava kamu sendiri — lengkap dengan peta rute, jarak, pace, dan waktu tempuh. cocok buat kenang-kenangan race, pb pertama, atau sekadar bukti kamu pernah lari sejauh itu.',
     materials: '3D Print Topografi Timbul, Ring Gantungan Logam',
-    dimensions: '5.7x9.4 cm',
+    dimensions: '60mm x 110mm',
     weight: '45 g',
     layerResolution: '0.12mm Topografi 3D Timbul',
-    colorOptions: ['5.7x9.4 cm', '5.7x9.4 cm Emoney', '5.7x9.4 cm Flazz'],
+    colorOptions: ['60mm x 110mm', '60mm x 110mm Emoney', '60mm x 110mm Flazz'],
     images: [
       '/images/strava-keychain/keychain-04.jpg',
       '/images/strava-keychain/keychain-05.jpg',

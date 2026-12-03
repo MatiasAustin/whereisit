@@ -40,11 +40,11 @@ export const ALLOWED_ORDER_STATUSES = [
 ] as const;
 
 export const LIVE_VARIANTS = [
-  { id: 'var-57x94', name: '5.7x9.4 cm', price: 119000, desc: 'Tanpa Kartu / Standard' },
-  { id: 'var-emoney', name: '5.7x9.4 cm Emoney', price: 180000, desc: 'Termasuk E-Money' },
-  { id: 'var-flazz', name: '5.7x9.4 cm Flazz', price: 220000, desc: 'Termasuk BCA Flazz' },
-  { id: 'var-brizzi', name: '5.7x9.4 cm Brizzi', price: 190000, desc: 'Termasuk BRIZZI' },
-  { id: 'var-slot-kosong', name: '5.7x9.4 cm Slot Kosong', price: 150000, desc: 'Tanpa Kartu / Slot Kosong' },
+  { id: 'var-57x94', name: '60mm x 110mm', price: 119000, desc: 'Tanpa Kartu / Standard' },
+  { id: 'var-emoney', name: '60mm x 110mm Emoney', price: 180000, desc: 'Termasuk E-Money' },
+  { id: 'var-flazz', name: '60mm x 110mm Flazz', price: 220000, desc: 'Termasuk BCA Flazz' },
+  { id: 'var-brizzi', name: '60mm x 110mm Brizzi', price: 190000, desc: 'Termasuk BRIZZI' },
+  { id: 'var-slot-kosong', name: '60mm x 110mm Slot Kosong', price: 150000, desc: 'Tanpa Kartu / Slot Kosong' },
 ] as const;
 
 export interface ParsedPreorderRow {
@@ -243,7 +243,7 @@ export function matchLiveVariant(variantText: string): {
   if (text.includes('brizzi')) {
     return {
       variationId: 'var-brizzi',
-      variationName: '5.7x9.4 cm Brizzi',
+      variationName: '60mm x 110mm Brizzi',
       isMatched: true,
       needsAdminConfirmation: false,
     };
@@ -252,7 +252,7 @@ export function matchLiveVariant(variantText: string): {
   if (text.includes('slot kosong') || text.includes('slot-kosong')) {
     return {
       variationId: 'var-slot-kosong',
-      variationName: '5.7x9.4 cm Slot Kosong',
+      variationName: '60mm x 110mm Slot Kosong',
       isMatched: true,
       needsAdminConfirmation: false,
     };
@@ -261,7 +261,7 @@ export function matchLiveVariant(variantText: string): {
   if (text.includes('flazz')) {
     return {
       variationId: 'var-flazz',
-      variationName: '5.7x9.4 cm Flazz',
+      variationName: '60mm x 110mm Flazz',
       isMatched: true,
       needsAdminConfirmation: false,
     };
@@ -270,16 +270,16 @@ export function matchLiveVariant(variantText: string): {
   if (text.includes('emoney') || text.includes('e-money')) {
     return {
       variationId: 'var-emoney',
-      variationName: '5.7x9.4 cm Emoney',
+      variationName: '60mm x 110mm Emoney',
       isMatched: true,
       needsAdminConfirmation: false,
     };
   }
 
-  if (text.includes('only') || text.includes('tanpa kartu') || text.includes('standard') || text.includes('5.7x9.4')) {
+  if (text.includes('only') || text.includes('tanpa kartu') || text.includes('standard') || text.includes('5.7x9.4') || text.includes('60mm') || text.includes('60x110')) {
     return {
       variationId: 'var-57x94',
-      variationName: '5.7x9.4 cm',
+      variationName: '60mm x 110mm',
       isMatched: true,
       needsAdminConfirmation: false,
     };

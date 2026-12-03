@@ -228,7 +228,7 @@ export async function POST(request: Request) {
       orders,
       customer,
       variationId = 'var-57x94',
-      variationName = '5.7x9.4 cm',
+      variationName = '60mm x 110mm',
       qty = 1,
       unitPrice,
       price = 119000,

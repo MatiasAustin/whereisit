@@ -163,7 +163,7 @@ export function PreorderSheetImportModal({
           orderNumber: orderId,
           productType: 'keychain-strava',
           variationId: row.variationId || 'var-57x94',
-          variationName: row.variationName || row.varianRaw || '5.7x9.4 cm',
+          variationName: row.variationName || row.varianRaw || '60mm x 110mm',
           qty: row.qty,
           unitPrice: row.hargaSatuan ?? 0,
           dpPaid: row.dpDibayar ?? 0,

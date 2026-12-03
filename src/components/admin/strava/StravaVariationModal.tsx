@@ -160,7 +160,7 @@ export function StravaVariationModal({
               <input
                 type="text"
                 required
-                placeholder="cth: 5.7x9.4 cm + Mandiri e-money"
+                placeholder="cth: 60mm x 110mm + Mandiri e-money"
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);

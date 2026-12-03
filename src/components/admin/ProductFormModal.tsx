@@ -38,9 +38,9 @@ const BADGES: { value: ProductBadge | ''; label: string }[] = [
 ];
 
 const PRESET_FINISHES = [
-  '5.7x9.4 cm',
-  '5.7x9.4 cm Emoney',
-  '5.7x9.4 cm Flazz',
+  '60mm x 110mm',
+  '60mm x 110mm Emoney',
+  '60mm x 110mm Flazz',
   'Slate Dusty Blue',
   'Bone Alabaster',
   'Charcoal Noir',
@@ -78,7 +78,7 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Pre-order Keychain Specific Variation Prices (5.7x9.4 cm Batch 2)
+  // Pre-order Keychain Specific Variation Prices (60mm x 110mm Batch 2)
   const [varPrice57x94, setVarPrice57x94] = useState(119000);
   const [varPriceEmoney, setVarPriceEmoney] = useState(180000);
   const [varPriceFlazz, setVarPriceFlazz] = useState(220000);
@@ -469,7 +469,7 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="bg-white p-3 rounded-xl border border-[#DDD5C7]">
                     <span className="block text-[11px] font-bold text-[#14191F] mb-1">
-                      1. Tanpa Kartu (5.7x9.4 cm)
+                      1. Tanpa Kartu (60mm x 110mm)
                     </span>
                     <div className="relative">
                       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7A8B99]">
@@ -490,7 +490,7 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
 
                   <div className="bg-white p-3 rounded-xl border border-[#DDD5C7]">
                     <span className="block text-[11px] font-bold text-[#14191F] mb-1">
-                      2. Emoney (5.7x9.4 cm)
+                      2. Emoney (60mm x 110mm)
                     </span>
                     <div className="relative">
                       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7A8B99]">
@@ -507,7 +507,7 @@ export default function ProductFormModal({ product, isOpen, onClose, onSaved }: 
 
                   <div className="bg-white p-3 rounded-xl border border-[#DDD5C7]">
                     <span className="block text-[11px] font-bold text-[#14191F] mb-1">
-                      3. Flazz (5.7x9.4 cm)
+                      3. Flazz (60mm x 110mm)
                     </span>
                     <div className="relative">
                       <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7A8B99]">

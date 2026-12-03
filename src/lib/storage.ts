@@ -2781,7 +2781,7 @@ export async function batchImportStravaOrders(
       orderNumber: item.orderNumber || orderId,
       productType: 'keychain-strava',
       variationId: item.variationId || 'var-57x94',
-      variationName: item.variationName || '5.7x9.4 cm',
+      variationName: item.variationName || '60mm x 110mm',
       qty,
       unitPrice,
       price: unitPrice,

@@ -189,7 +189,7 @@ export default function OrdersPage() {
   const [manualAddress, setManualAddress] = useState('');
   const [manualEmail, setManualEmail] = useState('');
   const [manualVariationId, setManualVariationId] = useState('var-57x94');
-  const [manualVariationName, setManualVariationName] = useState('5.7x9.4 cm');
+  const [manualVariationName, setManualVariationName] = useState('60mm x 110mm');
   const [manualQty, setManualQty] = useState(1);
   const [manualUnitPrice, setManualUnitPrice] = useState(119000);
   const [manualDpPaid, setManualDpPaid] = useState(0);

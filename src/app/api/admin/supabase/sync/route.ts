@@ -73,7 +73,7 @@ export async function POST() {
           dimensions: p.dimensions || '',
           weight: p.weight || '',
           layer_resolution: p.layerResolution || '',
-          color_options: p.colorOptions || ['5.7x9.4 cm', '5.7x9.4 cm Emoney', '5.7x9.4 cm Flazz'],
+          color_options: p.colorOptions || ['60mm x 110mm', '60mm x 110mm Emoney', '60mm x 110mm Flazz'],
           images: Array.isArray(p.images) && p.images.length > 0 ? p.images : [
             '/images/strava-keychain/keychain-04.jpg',
             '/images/strava-keychain/keychain-05.jpg',
