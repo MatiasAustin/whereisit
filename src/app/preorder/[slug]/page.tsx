@@ -292,10 +292,10 @@ export default function DynamicProductPreorderPage() {
                 <button
                   type="button"
                   onClick={() => setCheckoutOpen(true)}
-                  className="flex-1 h-12 px-8 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 shadow-sm"
+                  className="w-full sm:w-auto sm:flex-1 min-h-12 h-12 shrink-0 px-8 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-sm font-semibold transition-all flex items-center justify-center gap-2 shadow-sm"
                 >
                   <span>Pre-Order ({formatRupiah(total)})</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
 
                 <a
@@ -305,9 +305,9 @@ export default function DynamicProductPreorderPage() {
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="h-12 px-6 rounded-full bg-white hover:bg-[#FAF8F5] border border-[#DDD5C7] text-[#14191F] text-sm font-semibold flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto min-h-12 h-12 shrink-0 px-6 rounded-full bg-white hover:bg-[#FAF8F5] border border-[#DDD5C7] text-[#14191F] text-sm font-semibold flex items-center justify-center gap-2"
                 >
-                  <MessageCircle className="w-4 h-4 text-emerald-600" />
+                  <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>Tanya Admin</span>
                 </a>
               </div>
@@ -344,30 +344,36 @@ export default function DynamicProductPreorderPage() {
       {/* Checkout Modal */}
       {checkoutOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          data-lenis-prevent
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
           onClick={() => setCheckoutOpen(false)}
         >
           <div
-            className="relative w-full max-w-lg bg-[#FAF8F5] rounded-3xl border border-[#E8E2D7] shadow-2xl overflow-hidden my-6"
+            data-lenis-prevent
+            className="relative w-full max-w-lg bg-[#FAF8F5] rounded-3xl border border-[#E8E2D7] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-6 bg-white border-b border-[#ECE6DC] flex items-center justify-between">
-              <div>
+            <div className="p-5 sm:p-6 bg-white border-b border-[#ECE6DC] flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
                 <span className="text-xs font-semibold text-[#5C7489] uppercase tracking-wider">
                   Checkout Pre-Order
                 </span>
-                <h2 className="text-lg font-bold text-[#14191F]">{product.name}</h2>
+                <h2 className="text-base sm:text-lg font-bold text-[#14191F] truncate">{product.name}</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setCheckoutOpen(false)}
-                className="w-9 h-9 rounded-full hover:bg-[#FAF8F5] flex items-center justify-center"
+                className="w-9 h-9 rounded-full hover:bg-[#FAF8F5] flex items-center justify-center shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCheckout} className="p-6 space-y-4 text-sm">
+            <form
+              onSubmit={handleCheckout}
+              data-lenis-prevent
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 text-sm"
+            >
               <CheckoutPaymentNotice />
 
               {checkoutError && (

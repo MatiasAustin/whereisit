@@ -961,7 +961,7 @@ function ProductMediaManagerContent() {
                                       : {}),
                                   });
                                 }}
-                                className="flex-1 h-10 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-mono"
+                                className="w-full sm:flex-1 min-h-10 h-10 px-3.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-mono"
                               />
                               <button
                                 type="button"

@@ -62,18 +62,18 @@ export default function ComingSoonLineupSection() {
                     <button
                       type="button"
                       onClick={() => setNotifyTargetProduct(item.notifyProductKey)}
-                      className="h-11 flex-1 px-5 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
+                      className="w-full sm:w-auto sm:flex-1 min-h-11 h-11 shrink-0 px-5 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
                     >
-                      <Bell className="w-4 h-4" />
+                      <Bell className="w-4 h-4 shrink-0" />
                       <span>Kabari Saat Rilis</span>
                     </button>
 
                     <Link
                       href={item.slug}
-                      className="h-11 px-6 rounded-full bg-[#FAF8F5] hover:bg-[#ECE6DC] text-[#14191F] border border-[#DDD5C7] text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      className="w-full sm:w-auto min-h-11 h-11 shrink-0 px-6 rounded-full bg-[#FAF8F5] hover:bg-[#ECE6DC] text-[#14191F] border border-[#DDD5C7] text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
                       <span>Lihat Konsep</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <ArrowRight className="w-4 h-4 shrink-0" />
                     </Link>
                   </div>
                 </div>
