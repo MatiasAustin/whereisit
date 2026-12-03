@@ -25,6 +25,8 @@ export default function StravaKeychainLandingPage() {
   const [selectedVariationId, setSelectedVariationId] = useState<string | undefined>(undefined);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [mediaConfig, setMediaConfig] = useState<StravaMediaConfig | null>(null);
+  const [queueLeadDays, setQueueLeadDays] = useState<number | null>(null);
+  const [queueEnabled, setQueueEnabled] = useState<boolean>(true);
 
   useEffect(() => {
     try {
@@ -52,6 +54,17 @@ export default function StravaKeychainLandingPage() {
               localStorage.setItem('whereisit_strava_media_override', JSON.stringify(data.data));
             }
           } catch {}
+        }
+      })
+      .catch(() => {});
+
+    fetch(`/api/strava-orders/queue?_t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        const s = data?.data?.stats?.settings;
+        if (s) {
+          if (typeof s.defaultLeadDays === 'number') setQueueLeadDays(s.defaultLeadDays);
+          if (s.enabled === false) setQueueEnabled(false);
         }
       })
       .catch(() => {});
@@ -127,7 +140,9 @@ export default function StravaKeychainLandingPage() {
                     <div className="font-semibold text-[#14191F]">
                       {dynamicVariations.length} Pilihan Varian Resmi
                     </div>
-                    <div>Estimasi produksi 5–7 hari kerja</div>
+                    <div>
+                      Estimasi produksi {queueLeadDays ? `${queueLeadDays} hari kerja` : '5–7 hari kerja'}
+                    </div>
                   </div>
                 </div>
 
@@ -346,13 +361,15 @@ export default function StravaKeychainLandingPage() {
         </section>
 
         {/* SECTION E: LIVE PRODUCTION QUEUE */}
-        <section id="queue" className="py-16 sm:py-24 bg-white border-b border-[#ECE6DC]">
-          <div className="max-w-5xl mx-auto px-5 sm:px-8">
-            <BlurFade>
-              <ProductionQueueWidget />
-            </BlurFade>
-          </div>
-        </section>
+        {queueEnabled && (
+          <section id="queue" className="py-16 sm:py-24 bg-white border-b border-[#ECE6DC]">
+            <div className="max-w-5xl mx-auto px-5 sm:px-8">
+              <BlurFade>
+                <ProductionQueueWidget />
+              </BlurFade>
+            </div>
+          </section>
+        )}
 
         {/* SECTION F: MINIMALIST FAQ */}
         <section id="faq" className="py-16 sm:py-24">

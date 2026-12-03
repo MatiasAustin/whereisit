@@ -28,6 +28,7 @@ import { SheetImportModal } from '@/components/admin/production/SheetImportModal
 import { ManualOrderModal } from '@/components/admin/production/ManualOrderModal';
 import { BatchManagerModal } from '@/components/admin/production/BatchManagerModal';
 import { EditProductionCardModal } from '@/components/admin/production/EditProductionCardModal';
+import { QueueSettingsModal } from '@/components/admin/production/QueueSettingsModal';
 import { useToast } from '@/lib/toastContext';
 
 type KanbanStageKey = 'QUEUE' | 'SCHEDULED' | 'PRINTING' | 'QC' | 'COMPLETED';
@@ -127,6 +128,7 @@ export default function ProductionPage() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showManualModal, setShowManualModal] = useState(false);
   const [showBatchModal, setShowBatchModal] = useState(false);
+  const [showQueueSettingsModal, setShowQueueSettingsModal] = useState(false);
   const [editingOrder, setEditingOrder] = useState<StravaPreOrder | null>(null);
 
   // Copy tracking state
@@ -284,6 +286,14 @@ export default function ProductionPage() {
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setShowQueueSettingsModal(true)}
+            className="px-3.5 py-2 rounded-xl bg-[#EDF3F7] border border-[#C5D5E2] text-xs font-bold text-[#14191F] hover:bg-[#DCE7EF] transition-colors shadow-xs flex items-center gap-1.5"
+          >
+            <Settings className="w-3.5 h-3.5 text-[#5C7489]" />
+            <span>Atur Live PO &amp; Estimasi</span>
+          </button>
+
           <button
             onClick={() => setShowBatchModal(true)}
             className="px-3.5 py-2 rounded-xl bg-white border border-[#DDD5C7] text-xs font-semibold text-[#14191F] hover:bg-[#FAF8F5] transition-colors shadow-xs flex items-center gap-1.5"
@@ -646,6 +656,11 @@ export default function ProductionPage() {
           showSuccess('Detail produksi berhasil disimpan!');
           fetchData();
         }}
+      />
+
+      <QueueSettingsModal
+        isOpen={showQueueSettingsModal}
+        onClose={() => setShowQueueSettingsModal(false)}
       />
     </div>
   );

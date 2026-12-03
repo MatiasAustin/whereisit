@@ -25,8 +25,9 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json();
-    const { 
-      defaultLeadDays, 
+    const {
+      enabled,
+      defaultLeadDays,
       customLeadNote,
       queueTitle,
       queueSubtitle,
@@ -43,6 +44,7 @@ export async function PATCH(request: Request) {
     } = body;
 
     await updateQueueSettings({
+      ...(enabled !== undefined ? { enabled: Boolean(enabled) } : {}),
       ...(defaultLeadDays !== undefined ? { defaultLeadDays: Number(defaultLeadDays) } : {}),
       ...(customLeadNote !== undefined ? { customLeadNote: customLeadNote.trim() } : {}),
       ...(queueTitle !== undefined ? { queueTitle: queueTitle.trim() } : {}),

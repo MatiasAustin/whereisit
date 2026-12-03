@@ -15,27 +15,14 @@ interface StravaGalleryProps {
 }
 
 export default function StravaGallery({ items: externalItems }: StravaGalleryProps) {
-  const defaultItems: StravaGalleryMediaItem[] = STRAVA_PRODUCT_CONFIG.gallery.map((g) => ({
-    id: g.id,
-    type: g.type,
-    title: g.title,
-    caption: g.caption,
-    src: g.src,
-    badge: 'badge' in g ? g.badge : undefined,
-    highlightBadge: 'highlightBadge' in g ? g.highlightBadge : undefined,
-    videoFormat: g.type === 'video' ? 'auto' : undefined,
-    aspectRatio: g.type === 'video' ? 'auto' : '1:1',
-    isTodo: 'isTodo' in g ? Boolean(g.isTodo) : false,
-    todoLabel: 'todoLabel' in g ? g.todoLabel : undefined,
-  }));
-
-  const items = externalItems && externalItems.length > 0 ? externalItems : defaultItems;
+  const items = Array.isArray(externalItems)
+    ? externalItems.filter((item) => item && item.src && !item.isTodo)
+    : [];
   const [activeIndex, setActiveIndex] = useState(0);
-  const activeItem = items[activeIndex] || items[0];
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
 
   useEffect(() => {
-    if (activeIndex >= items.length) {
+    if (activeIndex >= items.length && items.length > 0) {
       setActiveIndex(0);
     }
   }, [items.length, activeIndex]);
@@ -50,6 +37,16 @@ export default function StravaGallery({ items: externalItems }: StravaGalleryPro
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [fullscreenOpen]);
+
+  if (items.length === 0) {
+    return (
+      <div className="w-full min-h-[320px] rounded-3xl bg-[#14191F] border border-[#26333E] flex items-center justify-center text-xs text-[#8E9FAA]">
+        Belum ada foto atau video galeri yang ditambahkan di Admin.
+      </div>
+    );
+  }
+
+  const activeItem = items[activeIndex] || items[0];
 
   const ytInfo = activeItem.type === 'video' ? parseYouTubeUrl(activeItem.src) : null;
   const effectiveRatio = resolveEffectiveAspectRatio(activeItem);

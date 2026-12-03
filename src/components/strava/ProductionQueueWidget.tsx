@@ -111,7 +111,10 @@ export default function ProductionQueueWidget({ currentOrderId, showFullList = t
     try {
       setLoading(true);
       setError('');
-      const res = await fetch('/api/strava-orders/queue');
+      const res = await fetch(`/api/strava-orders/queue?_t=${Date.now()}`, {
+        cache: 'no-store',
+        headers: { Pragma: 'no-cache', 'Cache-Control': 'no-cache' },
+      });
       const data = await res.json();
       if (data.success && data.data) {
         setQueue(data.data.queue);
@@ -131,6 +134,9 @@ export default function ProductionQueueWidget({ currentOrderId, showFullList = t
   }, []);
 
   const qSettings = stats?.settings;
+  if (!loading && qSettings?.enabled === false) {
+    return null;
+  }
   const qTitle = qSettings?.queueTitle || 'Antrian Produksi Saat Ini';
   const qSubtitle =
     qSettings?.queueSubtitle ||

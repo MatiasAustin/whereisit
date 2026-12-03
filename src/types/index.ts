@@ -505,6 +505,7 @@ export interface PublicQueueItem {
 }
 
 export interface QueueSettings {
+  enabled?: boolean;
   defaultLeadDays: number;
   customLeadNote: string;
   queueTitle?: string;

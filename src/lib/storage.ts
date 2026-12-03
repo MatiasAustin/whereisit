@@ -2517,20 +2517,47 @@ export async function getPublicProductionQueue(): Promise<{
     settings: QueueSettings;
   };
 }> {
-  const orders = await getStravaOrders();
-  const settings = await getQueueSettings();
+  const [stravaOrdersRaw, regularOrdersRaw, settings] = await Promise.all([
+    getStravaOrders(),
+    getOrders(),
+    getQueueSettings(),
+  ]);
+
+  // Never display dummy / example rows in public live queue
+  const stravaOrders = stravaOrdersRaw.filter((o) => !o.isExample);
 
   const activeStatuses: StravaOrderStatus[] = [
+    'Dibayar — Data Belum Lengkap',
     'Data Diterima — Menunggu Konfirmasi Desain',
     'Desain Dikonfirmasi',
+    'Antri Produksi',
     'Produksi',
     'QC / Finishing',
     'Packing',
+    'Siap Kirim',
   ];
 
-  const activeOrders = orders.filter((o) => activeStatuses.includes(o.status));
-  const inProductionCount = orders.filter((o) => o.status === 'Produksi').length;
-  const completedCount = orders.filter((o) => o.status === 'Selesai' || o.status === 'Dikirim').length;
+  const activeStravaOrders = stravaOrders.filter((o) => activeStatuses.includes(o.status));
+  const seenKeys = new Set(
+    stravaOrders.flatMap((o) => [o.id, o.orderNumber].filter(Boolean).map((v) => String(v).toUpperCase()))
+  );
+
+  // Also include real paid regular storefront orders currently in PROCESSING or PRINTING
+  const activeRegularOrders = (regularOrdersRaw || []).filter((o) => {
+    const key = String(o.orderNumber || o.id || '').toUpperCase();
+    if (seenKeys.has(key)) return false;
+    const isPaid = o.paymentStatus === 'PAID' || o.paymentStatus === 'VERIFIED';
+    const isInWork = o.orderStatus === 'PROCESSING' || o.orderStatus === 'PRINTING';
+    return isPaid && isInWork;
+  });
+
+  const inProductionCount =
+    activeStravaOrders.filter((o) => o.status === 'Produksi').length +
+    activeRegularOrders.filter((o) => o.orderStatus === 'PRINTING').length;
+
+  const completedCount =
+    stravaOrders.filter((o) => o.status === 'Selesai' || o.status === 'Dikirim').length +
+    (regularOrdersRaw || []).filter((o) => o.orderStatus === 'SHIPPED' || o.orderStatus === 'DELIVERED').length;
 
   const estDate = new Date();
   estDate.setDate(estDate.getDate() + (settings.defaultLeadDays || 7));
@@ -2544,33 +2571,89 @@ export async function getPublicProductionQueue(): Promise<{
     'Produksi': 1,
     'QC / Finishing': 2,
     'Packing': 3,
-    'Antri Produksi': 4,
-    'Desain Dikonfirmasi': 5,
-    'Data Diterima — Menunggu Konfirmasi Desain': 6,
-    'Dibayar — Data Belum Lengkap': 7,
-    'Menunggu Pembayaran': 8,
-    'Baru': 9,
-    'Siap Kirim': 10,
+    'Siap Kirim': 4,
+    'Antri Produksi': 5,
+    'Desain Dikonfirmasi': 6,
+    'Data Diterima — Menunggu Konfirmasi Desain': 7,
+    'Dibayar — Data Belum Lengkap': 8,
+    'Menunggu Pembayaran': 9,
+    'Baru': 10,
     'Dikirim': 11,
     'Selesai': 12,
     'Batal': 13,
   };
 
-  const sortedActive = [...activeOrders].sort(
+  type UnifiedQueueEntry = {
+    id: string;
+    fullName: string;
+    variationName: string;
+    status: StravaOrderStatus;
+    queuePosition?: number;
+    estimatedDate?: string;
+    createdAt: string;
+  };
+
+  const unifiedEntries: UnifiedQueueEntry[] = [
+    ...activeStravaOrders.map((o) => ({
+      id: o.id,
+      fullName: o.customer?.fullName || '',
+      variationName: o.variationName,
+      status: o.status,
+      queuePosition: o.production?.queuePosition,
+      estimatedDate: o.production?.estimatedCompletionDate,
+      createdAt: o.createdAt,
+    })),
+    ...activeRegularOrders.map((o) => {
+      const mappedStatus: StravaOrderStatus =
+        o.orderStatus === 'PRINTING' ? 'Produksi' : 'Antri Produksi';
+      const firstItem = o.items?.[0];
+      const itemLabel = firstItem
+        ? o.items.length > 1
+          ? `${firstItem.productName} (+${o.items.length - 1} lainnya)`
+          : firstItem.productName
+        : 'Pesanan Studio';
+      const baseDate = new Date(o.createdAt || Date.now());
+      baseDate.setDate(baseDate.getDate() + (settings.defaultLeadDays || 7));
+      return {
+        id: o.orderNumber || o.id,
+        fullName: o.customer?.fullName || '',
+        variationName: itemLabel,
+        status: mappedStatus,
+        estimatedDate: baseDate.toLocaleDateString('id-ID', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }),
+        createdAt: o.createdAt,
+      };
+    }),
+  ];
+
+  const sortedActive = [...unifiedEntries].sort(
     (a, b) => (rank[a.status] || 99) - (rank[b.status] || 99)
   );
 
   // Anonymized queue list (NEVER expose phone, email, address, stravaUrl, images!)
   const queue: PublicQueueItem[] = sortedActive.map((o, index) => {
-    const pos = o.production?.queuePosition || index + 1;
+    const pos = o.queuePosition || index + 1;
+    const fallbackDate = new Date(o.createdAt || Date.now());
+    fallbackDate.setDate(fallbackDate.getDate() + (settings.defaultLeadDays || 7) + Math.max(0, pos - 1));
+    const computedDate =
+      o.estimatedDate ||
+      fallbackDate.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+
     return {
       id: maskOrderId(o.id),
-      maskedName: maskCustomerName(o.customer?.fullName),
+      maskedName: maskCustomerName(o.fullName),
       variationName: o.variationName,
       status: o.status,
       queuePosition: pos,
-      estimatedDate: computeEstimatedCompletion(o, settings, pos),
-      isExample: Boolean(o.isExample),
+      estimatedDate: computedDate,
+      isExample: false,
       createdAt: o.createdAt,
     };
   });
@@ -2578,7 +2661,7 @@ export async function getPublicProductionQueue(): Promise<{
   return {
     queue,
     stats: {
-      inQueue: activeOrders.length,
+      inQueue: unifiedEntries.length,
       inProduction: inProductionCount,
       totalCompleted: completedCount,
       avgLeadDays: settings.defaultLeadDays,

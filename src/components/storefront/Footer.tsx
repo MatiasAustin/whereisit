@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Logo from '@/components/brand/Logo';
 import { CheckCircle } from 'lucide-react';
@@ -14,6 +14,32 @@ interface FooterProps {
 export default function Footer({ storeSettings }: FooterProps) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
+  const [loadedSettings, setLoadedSettings] = useState<StoreSettings | undefined>(storeSettings);
+
+  useEffect(() => {
+    if (storeSettings) {
+      setLoadedSettings(storeSettings);
+      return;
+    }
+    try {
+      const cached = localStorage.getItem('whereisit_store_settings_override');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed === 'object') setLoadedSettings(parsed);
+      }
+    } catch {}
+
+    fetch(`/api/settings?_t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.data) {
+          setLoadedSettings(d.data);
+        }
+      })
+      .catch(() => {});
+  }, [storeSettings]);
+
+  const activeSettings = storeSettings || loadedSettings;
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,15 +62,15 @@ export default function Footer({ storeSettings }: FooterProps) {
     }
   };
 
-  const contactEmail = storeSettings?.contactEmail || 'whereisit26@gmail.com';
-  const studioAddress = storeSettings?.studioAddress || 'Kab. Karawang & Jakarta';
+  const contactEmail = activeSettings?.contactEmail || 'whereisit26@gmail.com';
+  const studioAddress = activeSettings?.studioAddress || 'Kab. Karawang & Jakarta';
 
   return (
     <footer className="bg-[#14191F] text-white pt-16 pb-12 border-t border-[#232D37]">
       <div className="max-w-7xl mx-auto px-5 sm:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-12 border-b border-[#24303C]">
           <div className="lg:col-span-6 space-y-4">
-            <Logo customLogoUrl={storeSettings?.footerLogoUrl} variant="full" theme="dark" size="md" />
+            <Logo customLogoUrl={activeSettings?.footerLogoUrl || activeSettings?.logoUrl} variant="full" theme="dark" size="md" />
             <p className="text-sm text-[#8E9FAA] max-w-sm leading-relaxed">
               Studio objek 3D yang mengubah data lari dan pencapaian personal menjadi produk fisik fungsional.
             </p>

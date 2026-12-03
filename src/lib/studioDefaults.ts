@@ -115,6 +115,7 @@ export const DEFAULT_STAGE_LABELS: Record<StravaOrderStatus, string> = {
 };
 
 export const DEFAULT_QUEUE_SETTINGS: QueueSettings = {
+  enabled: true,
   defaultLeadDays: 7,
   customLeadNote: 'Pre-order, dikirim dalam 10 hari (estimasi produksi 5-7 hari kerja sejak konfirmasi desain)',
   queueTitle: 'Antrian Produksi Saat Ini',

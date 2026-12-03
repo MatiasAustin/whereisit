@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Logo from '@/components/brand/Logo';
 import { Menu, X, ArrowUpRight } from 'lucide-react';
@@ -14,20 +14,49 @@ interface NavbarProps {
 
 export default function Navbar({ storeSettings, featuredPreorder }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loadedSettings, setLoadedSettings] = useState<StoreSettings | undefined>(storeSettings);
+
+  useEffect(() => {
+    if (storeSettings) {
+      setLoadedSettings(storeSettings);
+      return;
+    }
+    try {
+      const cached = localStorage.getItem('whereisit_store_settings_override');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && typeof parsed === 'object') setLoadedSettings(parsed);
+      }
+    } catch {}
+
+    fetch(`/api/settings?_t=${Date.now()}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.data) {
+          setLoadedSettings(d.data);
+          try {
+            localStorage.setItem('whereisit_store_settings_override', JSON.stringify(d.data));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }, [storeSettings]);
+
+  const activeSettings = storeSettings || loadedSettings;
   const poHref = featuredPreorder ? getProductPreorderUrl(featuredPreorder) : '/#katalog';
   const poLabel = featuredPreorder ? 'Pre-Order' : 'Katalog';
 
   return (
     <header className="sticky top-0 z-40 bg-[#F8F6F1]/95 backdrop-blur-md border-b border-[#ECE6DC]">
-      {storeSettings?.announcementActive && storeSettings?.announcementText && (
+      {activeSettings?.announcementActive && activeSettings?.announcementText && (
         <div className="bg-[#14191F] text-[#D5E1E9] text-xs py-2 px-4 text-center font-medium tracking-wide border-b border-[#24303C]">
-          <span className="line-clamp-1">{storeSettings.announcementText}</span>
+          <span className="line-clamp-1">{activeSettings.announcementText}</span>
         </div>
       )}
 
       <div className="max-w-7xl mx-auto px-5 sm:px-8 h-20 flex items-center justify-between gap-6">
         <div className="shrink-0">
-          <Logo customLogoUrl={storeSettings?.logoUrl} variant="full" size="sm" />
+          <Logo customLogoUrl={activeSettings?.logoUrl} variant="full" size="sm" />
         </div>
 
         <nav
