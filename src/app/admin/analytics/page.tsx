@@ -13,7 +13,8 @@ import {
   PieChart,
   Calendar,
   Sparkles,
-  Inbox
+  Inbox,
+  Clock
 } from 'lucide-react';
 import { formatRupiah } from '@/lib/utils';
 import { Product, Order, StravaPreOrder } from '@/types';
@@ -52,34 +53,65 @@ export default function AnalyticsPage() {
     fetchData();
   }, []);
 
-  // Compute live studio metrics
-  const storeSales = orders.reduce((sum, o) => sum + (o.total || 0), 0);
-  const stravaSales = stravaOrders.reduce((sum, o) => sum + (o.total || o.price || 0), 0);
+  // Compute live studio metrics (strictly separating PAID revenue from PENDING)
+  const paidStoreOrders = orders.filter(
+    (o) => o.paymentStatus === 'PAID' || o.paymentStatus === 'VERIFIED'
+  );
+  const pendingStoreOrders = orders.filter((o) => o.paymentStatus === 'PENDING');
+
+  const evaluateStrava = (o: StravaPreOrder) => {
+    const val = Number(o.total || o.price || 0);
+    const rawPay = String(o.paymentStatus || '').trim();
+    const isCancelled = o.status === 'Batal' || rawPay === 'Batal';
+    if (isCancelled) return { paid: 0, pending: 0, isPaid: false, isPending: false };
+    const isLunas =
+      rawPay === 'Lunas' ||
+      rawPay === 'PAID' ||
+      rawPay === 'VERIFIED' ||
+      (Boolean(o.paymentVerified) && rawPay !== 'DP') ||
+      (rawPay === '' && o.status !== 'Menunggu Pembayaran' && o.status !== 'Baru');
+    if (isLunas) return { paid: val, pending: 0, isPaid: true, isPending: false };
+    if (rawPay === 'DP') {
+      const dp = Math.min(val, Math.max(0, Number(o.dpPaid ?? o.paymentDetails?.dpPaid ?? 0)));
+      const rem = Math.max(0, val - dp);
+      return { paid: dp, pending: rem, isPaid: dp > 0, isPending: rem > 0 };
+    }
+    return { paid: 0, pending: val, isPaid: false, isPending: true };
+  };
+
+  const stravaEval = stravaOrders.map((o) => ({ order: o, ...evaluateStrava(o) }));
+  const paidStravaOrders = stravaEval.filter((e) => e.isPaid);
+  const pendingStravaOrders = stravaEval.filter((e) => e.isPending);
+
+  const storeSales = paidStoreOrders.reduce((sum, o) => sum + Number(o.total || 0), 0);
+  const stravaSales = paidStravaOrders.reduce((sum, e) => sum + e.paid, 0);
   const totalSales = storeSales + stravaSales;
 
-  const totalOrders = orders.length + stravaOrders.length;
-  const completedOrders = 
-    orders.filter((o) => o.orderStatus === 'DELIVERED' || o.orderStatus === 'SHIPPED').length +
-    stravaOrders.filter((o) => o.status === 'Selesai' || o.status === 'Dikirim').length;
+  const pendingSales =
+    pendingStoreOrders.reduce((sum, o) => sum + Number(o.total || 0), 0) +
+    pendingStravaOrders.reduce((sum, e) => sum + e.pending, 0);
+  const pendingOrdersCount = pendingStoreOrders.length + pendingStravaOrders.length;
+
+  const totalOrders = paidStoreOrders.length + paidStravaOrders.length;
+  const completedOrders =
+    paidStoreOrders.filter((o) => o.orderStatus === 'DELIVERED' || o.orderStatus === 'SHIPPED').length +
+    paidStravaOrders.filter((e) => e.order.status === 'Selesai' || e.order.status === 'Dikirim').length;
 
   const avgOrderValue = totalOrders > 0 ? Math.round(totalSales / totalOrders) : 0;
 
-  // Real Category Revenue
+  // Real Category Revenue (paid only)
   const categoryStats: { [cat: string]: number } = {};
-  // Seed with categories of existing products
   products.forEach((p) => {
     if (p.category && !categoryStats[p.category]) {
       categoryStats[p.category] = 0;
     }
   });
 
-  // Default standard categories if none exist yet
   if (Object.keys(categoryStats).length === 0) {
     categoryStats['Desk Objects'] = 0;
   }
 
-  // Aggregate orders
-  orders.forEach((o) => {
+  paidStoreOrders.forEach((o) => {
     o.items?.forEach((it) => {
       const prod = products.find((p) => p.name === it.productName || p.id === it.productId);
       const cat = prod?.category || 'Desk Objects';
@@ -87,10 +119,9 @@ export default function AnalyticsPage() {
     });
   });
 
-  // Aggregate Strava orders into their category
-  stravaOrders.forEach((so) => {
-    const cat = 'Desk Objects';
-    categoryStats[cat] = (categoryStats[cat] || 0) + (so.total || so.price || 0);
+  paidStravaOrders.forEach((e) => {
+    const cat = 'Studio Custom 3D';
+    categoryStats[cat] = (categoryStats[cat] || 0) + e.paid;
   });
 
   const categoryTotal = Object.values(categoryStats).reduce((a, b) => a + b, 0);
@@ -159,15 +190,26 @@ export default function AnalyticsPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="bg-white p-5 rounded-2xl border border-[#ECE6DC] shadow-sm">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="bg-white p-5 rounded-2xl border border-emerald-200/80 shadow-sm">
           <div className="flex items-center justify-between text-[#7A8B99] mb-1">
-            <span className="text-xs font-semibold">Total Studio Revenue</span>
-            <DollarSign className="w-4 h-4 text-[#5C7489]" />
+            <span className="text-xs font-semibold text-emerald-800">Revenue Lunas</span>
+            <DollarSign className="w-4 h-4 text-emerald-600" />
           </div>
           <h3 className="text-2xl font-black text-[#14191F]">{formatRupiah(totalSales)}</h3>
-          <span className="text-[11px] text-[#5C7489] font-semibold">
-            {totalOrders > 0 ? `${totalOrders} pesanan terverifikasi` : 'Belum ada transaksi'}
+          <span className="text-[11px] text-emerald-700 font-semibold">
+            {totalOrders > 0 ? `${totalOrders} pesanan lunas` : 'Belum ada transaksi lunas'}
+          </span>
+        </div>
+
+        <div className="bg-white p-5 rounded-2xl border border-amber-200/80 shadow-sm">
+          <div className="flex items-center justify-between text-[#7A8B99] mb-1">
+            <span className="text-xs font-semibold text-amber-800">Pending Payment</span>
+            <Clock className="w-4 h-4 text-amber-600" />
+          </div>
+          <h3 className="text-2xl font-black text-amber-700">{formatRupiah(pendingSales)}</h3>
+          <span className="text-[11px] text-amber-700 font-semibold">
+            {pendingOrdersCount > 0 ? `${pendingOrdersCount} menunggu pembayaran` : 'Tidak ada pending'}
           </span>
         </div>
 

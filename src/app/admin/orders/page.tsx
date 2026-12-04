@@ -95,7 +95,7 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState<'ALL' | 'PROCESSING' | 'PRINTING' | 'SHIPPED' | 'DELIVERED'>('ALL');
+  const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'PROCESSING' | 'PRINTING' | 'SHIPPED' | 'DELIVERED'>('ALL');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
   // Strava Pre-Orders State
@@ -737,6 +737,8 @@ export default function OrdersPage() {
     let totalOrderValue = 0;
     let totalDpReceived = 0;
     let totalRemainingBalance = 0;
+    let pendingOrdersCount = 0;
+    let paidOrdersCount = 0;
 
     const paymentBreakdown: Record<string, { count: number; sum: number }> = {
       'Lunas': { count: 0, sum: 0 },
@@ -751,17 +753,45 @@ export default function OrdersPage() {
 
     stravaOrders.forEach((o) => {
       const q = Number(o.qty ?? o.paymentDetails?.qty ?? 1);
-      const val = Number(o.total ?? 0);
-      const dp = Number(o.dpPaid ?? o.paymentDetails?.dpPaid ?? (o.paymentVerified ? o.total : 0));
-      const rem = Number(o.remainingBalance ?? o.paymentDetails?.remainingBalance ?? 0);
+      const val = Number(o.total ?? o.price ?? 0);
+      const rawPay = String(o.paymentStatus || (o.paymentVerified ? 'Lunas' : 'Belum Bayar')).trim();
+      const isCancelled = o.status === 'Batal' || rawPay === 'Batal';
+      const isLunas =
+        !isCancelled &&
+        (rawPay === 'Lunas' ||
+          rawPay === 'PAID' ||
+          rawPay === 'VERIFIED' ||
+          (Boolean(o.paymentVerified) && rawPay !== 'DP') ||
+          (rawPay === '' && o.status !== 'Menunggu Pembayaran' && o.status !== 'Baru'));
+      const isDp = !isCancelled && !isLunas && rawPay === 'DP';
 
-      totalPcs += q;
-      totalOrderValue += val;
-      totalDpReceived += dp;
-      totalRemainingBalance += rem;
+      const pStatus = isCancelled ? 'Batal' : isLunas ? 'Lunas' : isDp ? 'DP' : 'Belum Bayar';
+
+      let paidAmt = 0;
+      let remAmt = 0;
+      if (isLunas) {
+        paidAmt = val;
+        remAmt = 0;
+        paidOrdersCount += 1;
+      } else if (isDp) {
+        paidAmt = Math.min(val, Math.max(0, Number(o.dpPaid ?? o.paymentDetails?.dpPaid ?? 0)));
+        remAmt = Math.max(0, val - paidAmt);
+        paidOrdersCount += 1;
+        if (remAmt > 0) pendingOrdersCount += 1;
+      } else if (!isCancelled) {
+        paidAmt = 0;
+        remAmt = val;
+        pendingOrdersCount += 1;
+      }
+
+      if (!isCancelled) {
+        totalPcs += q;
+        totalOrderValue += val;
+      }
+      totalDpReceived += paidAmt;
+      totalRemainingBalance += remAmt;
 
       // Payment status
-      const pStatus = (o.paymentStatus || (o.paymentVerified ? 'Lunas' : 'Belum Bayar')) as string;
       if (!paymentBreakdown[pStatus]) {
         paymentBreakdown[pStatus] = { count: 0, sum: 0 };
       }
@@ -793,6 +823,8 @@ export default function OrdersPage() {
       totalOrderValue,
       totalDpReceived,
       totalRemainingBalance,
+      pendingOrdersCount,
+      paidOrdersCount,
       paymentBreakdown,
       orderStatusBreakdown,
       channelBreakdown,
@@ -800,10 +832,32 @@ export default function OrdersPage() {
     };
   }, [stravaOrders]);
 
+  const storeSummaryMetrics = useMemo(() => {
+    const paidOrders = orders.filter(
+      (o) => o.paymentStatus === 'PAID' || o.paymentStatus === 'VERIFIED'
+    );
+    const pendingOrders = orders.filter((o) => o.paymentStatus === 'PENDING');
+    const completedOrders = orders.filter(
+      (o) => o.orderStatus === 'SHIPPED' || o.orderStatus === 'DELIVERED'
+    );
+    return {
+      totalOrders: orders.length,
+      paidCount: paidOrders.length,
+      paidRevenue: paidOrders.reduce((sum, o) => sum + Number(o.total || 0), 0),
+      pendingCount: pendingOrders.length,
+      pendingRevenue: pendingOrders.reduce((sum, o) => sum + Number(o.total || 0), 0),
+      completedCount: completedOrders.length,
+    };
+  }, [orders]);
+
   // Filtered regular store orders
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
-      if (activeTab !== 'ALL' && o.orderStatus !== activeTab) return false;
+      if (activeTab === 'PENDING') {
+        if (o.paymentStatus !== 'PENDING' && o.orderStatus !== 'PENDING') return false;
+      } else if (activeTab !== 'ALL' && o.orderStatus !== activeTab) {
+        return false;
+      }
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -940,39 +994,43 @@ export default function OrdersPage() {
                 <span className="text-[10px] text-[#7A8B99]">item gantungan kunci</span>
               </div>
 
-              <div className="p-4 rounded-3xl bg-white border border-[#ECE6DC] shadow-xs">
-                <span className="text-[10px] uppercase font-bold text-[#7A8B99] flex items-center gap-1.5">
+              <div className="p-4 rounded-3xl bg-white border border-emerald-200/80 shadow-xs">
+                <span className="text-[10px] uppercase font-bold text-emerald-700 flex items-center gap-1.5">
                   <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Total Nilai Order</span>
+                  <span>Revenue Masuk (Lunas)</span>
                 </span>
                 <div className="text-2xl font-black text-emerald-800 mt-1 font-mono">
-                  {formatRupiah(summaryMetrics.totalOrderValue)}
-                </div>
-                <span className="text-[10px] text-[#7A8B99]">akumulasi nilai order</span>
-              </div>
-
-              <div className="p-4 rounded-3xl bg-white border border-[#ECE6DC] shadow-xs">
-                <span className="text-[10px] uppercase font-bold text-[#7A8B99] flex items-center gap-1.5">
-                  <CreditCard className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Total DP Diterima</span>
-                </span>
-                <div className="text-2xl font-black text-blue-800 mt-1 font-mono">
                   {formatRupiah(summaryMetrics.totalDpReceived)}
                 </div>
-                <span className="text-[10px] text-[#7A8B99]">dana masuk ke kas</span>
+                <span className="text-[10px] text-emerald-700 font-semibold">
+                  {summaryMetrics.paidOrdersCount} transaksi terbayar
+                </span>
               </div>
 
-              <div className="p-4 rounded-3xl bg-white border border-[#ECE6DC] shadow-xs">
-                <span className="text-[10px] uppercase font-bold text-[#7A8B99] flex items-center gap-1.5">
+              <div className="p-4 rounded-3xl bg-white border border-amber-200/80 shadow-xs">
+                <span className="text-[10px] uppercase font-bold text-amber-800 flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Total Sisa Bayar</span>
+                  <span>Pending / Sisa Bayar</span>
                 </span>
                 <div className={`text-2xl font-black mt-1 font-mono ${
                   summaryMetrics.totalRemainingBalance > 0 ? 'text-amber-700' : 'text-[#556473]'
                 }`}>
                   {formatRupiah(summaryMetrics.totalRemainingBalance)}
                 </div>
-                <span className="text-[10px] text-[#7A8B99]">piutang belum lunas</span>
+                <span className="text-[10px] text-amber-700 font-semibold">
+                  {summaryMetrics.pendingOrdersCount} belum lunas / pending
+                </span>
+              </div>
+
+              <div className="p-4 rounded-3xl bg-white border border-[#ECE6DC] shadow-xs">
+                <span className="text-[10px] uppercase font-bold text-[#7A8B99] flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Total Nilai PO Aktif</span>
+                </span>
+                <div className="text-2xl font-black text-[#14191F] mt-1 font-mono">
+                  {formatRupiah(summaryMetrics.totalOrderValue)}
+                </div>
+                <span className="text-[10px] text-[#7A8B99]">lunas + pending (non-batal)</span>
               </div>
             </div>
 
@@ -1231,7 +1289,7 @@ export default function OrdersPage() {
                     <th className="px-2 py-3.5 text-center">Qty</th>
                     <th className="px-3 py-3.5">Harga Satuan</th>
                     <th className="px-3 py-3.5">Total</th>
-                    <th className="px-3 py-3.5">DP</th>
+                    <th className="px-3 py-3.5">Dibayar / DP</th>
                     <th className="px-3 py-3.5">Sisa Bayar</th>
                     <th className="px-3 py-3.5">Status Pembayaran</th>
                     <th className="px-3 py-3.5">Status Data Strava</th>
@@ -1267,10 +1325,29 @@ export default function OrdersPage() {
 
                       const orderQty = o.qty ?? o.paymentDetails?.qty ?? 1;
                       const orderUnitPrice = o.unitPrice ?? o.price ?? 0;
-                      const orderTotal = o.total ?? 0;
-                      const orderDp = o.dpPaid ?? o.paymentDetails?.dpPaid ?? (o.paymentVerified ? orderTotal : 0);
-                      const orderRemaining = o.remainingBalance ?? o.paymentDetails?.remainingBalance ?? 0;
-                      const orderPayStatus = o.paymentStatus || (o.paymentVerified ? 'Lunas' : 'Belum Bayar');
+                      const orderTotal = Number(o.total ?? o.price ?? 0);
+                      const rawPay = String(o.paymentStatus || (o.paymentVerified ? 'Lunas' : 'Belum Bayar')).trim();
+                      const isCancelledRow = o.status === 'Batal' || rawPay === 'Batal';
+                      const isLunasRow =
+                        !isCancelledRow &&
+                        (rawPay === 'Lunas' ||
+                          rawPay === 'PAID' ||
+                          rawPay === 'VERIFIED' ||
+                          (Boolean(o.paymentVerified) && rawPay !== 'DP'));
+                      const isDpRow = !isCancelledRow && !isLunasRow && rawPay === 'DP';
+                      const orderPayStatus = isCancelledRow
+                        ? 'Batal'
+                        : isLunasRow
+                        ? 'Lunas'
+                        : isDpRow
+                        ? 'DP'
+                        : 'Belum Bayar';
+                      const orderDp = isLunasRow
+                        ? orderTotal
+                        : isDpRow
+                        ? Math.min(orderTotal, Math.max(0, Number(o.dpPaid ?? o.paymentDetails?.dpPaid ?? 0)))
+                        : 0;
+                      const orderRemaining = isCancelledRow || isLunasRow ? 0 : Math.max(0, orderTotal - orderDp);
                       const orderChannel = o.channel || o.paymentDetails?.channel || 'Direct TF';
                       const orderResi = o.trackingNumber || o.production?.trackingNumber || o.production?.resiNumber || '';
                       const orderShippedAt = o.shippedAt || o.production?.shippedAt || '';
@@ -1535,7 +1612,62 @@ export default function OrdersPage() {
 
       {/* ---------------- SECTION 3: STORE ORDERS ---------------- */}
       {activeSection === 'STORE' && (
-        <div className="bg-white rounded-3xl border border-[#ECE6DC] shadow-sm overflow-hidden">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-4 rounded-3xl bg-white border border-[#ECE6DC] shadow-xs">
+              <span className="text-[10px] uppercase font-bold text-[#7A8B99] flex items-center gap-1.5">
+                <ShoppingBag className="w-3.5 h-3.5 text-[#5C7489]" />
+                <span>Total Pesanan Toko</span>
+              </span>
+              <div className="text-2xl font-black text-[#14191F] mt-1 font-mono">
+                {storeSummaryMetrics.totalOrders}
+              </div>
+              <span className="text-[10px] text-[#7A8B99]">
+                {storeSummaryMetrics.paidCount} lunas • {storeSummaryMetrics.pendingCount} pending
+              </span>
+            </div>
+
+            <div className="p-4 rounded-3xl bg-white border border-emerald-200/80 shadow-xs">
+              <span className="text-[10px] uppercase font-bold text-emerald-700 flex items-center gap-1.5">
+                <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Revenue Lunas</span>
+              </span>
+              <div className="text-2xl font-black text-emerald-800 mt-1 font-mono">
+                {formatRupiah(storeSummaryMetrics.paidRevenue)}
+              </div>
+              <span className="text-[10px] text-emerald-700 font-semibold">
+                {storeSummaryMetrics.paidCount} transaksi terbayar
+              </span>
+            </div>
+
+            <div className="p-4 rounded-3xl bg-white border border-amber-200/80 shadow-xs">
+              <span className="text-[10px] uppercase font-bold text-amber-800 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                <span>Pending Payment</span>
+              </span>
+              <div className={`text-2xl font-black mt-1 font-mono ${
+                storeSummaryMetrics.pendingRevenue > 0 ? 'text-amber-700' : 'text-[#556473]'
+              }`}>
+                {formatRupiah(storeSummaryMetrics.pendingRevenue)}
+              </div>
+              <span className="text-[10px] text-amber-700 font-semibold">
+                {storeSummaryMetrics.pendingCount} menunggu pembayaran
+              </span>
+            </div>
+
+            <div className="p-4 rounded-3xl bg-white border border-[#ECE6DC] shadow-xs">
+              <span className="text-[10px] uppercase font-bold text-[#7A8B99] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#5C7489]" />
+                <span>Dikirim / Selesai</span>
+              </span>
+              <div className="text-2xl font-black text-[#14191F] mt-1 font-mono">
+                {storeSummaryMetrics.completedCount}
+              </div>
+              <span className="text-[10px] text-[#7A8B99]">pesanan terselesaikan</span>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-3xl border border-[#ECE6DC] shadow-sm overflow-hidden">
           <div className="p-4 sm:p-6 border-b border-[#ECE6DC] flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="relative w-full sm:w-80">
               <Search className="w-4 h-4 text-[#7A8B99] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -1549,7 +1681,7 @@ export default function OrdersPage() {
             </div>
 
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto">
-              {(['ALL', 'PROCESSING', 'PRINTING', 'SHIPPED', 'DELIVERED'] as const).map((tab) => (
+              {(['ALL', 'PENDING', 'PROCESSING', 'PRINTING', 'SHIPPED', 'DELIVERED'] as const).map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab)}
@@ -1649,6 +1781,7 @@ export default function OrdersPage() {
                 })}
               </tbody>
             </table>
+          </div>
           </div>
         </div>
       )}

@@ -90,26 +90,48 @@ export default function AdminOverviewPage() {
       </div>
 
       {/* KPI Cards (Kalana Style) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-[#ECE6DC] shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-[#7A8B99] mb-2">
-            <span className="text-xs font-semibold">Total Revenue</span>
-            <div className="p-2 rounded-xl bg-[#EDF3F7] text-[#5C7489]">
+            <span className="text-xs font-semibold">Total Revenue (Lunas)</span>
+            <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600">
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
           <div>
             <h3 className="text-2xl font-black text-[#14191F]">{formatRupiah(data.totalSales)}</h3>
-            <div className="flex items-center gap-1 text-[11px] text-[#5C7489] font-semibold mt-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{data.totalOrders > 0 ? `${data.totalOrders} Transaksi Terverifikasi` : 'Live Studio Sync'}</span>
+            <div className="flex items-center gap-1 text-[11px] text-emerald-700 font-semibold mt-1">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>{data.totalOrders > 0 ? `${data.totalOrders} Transaksi Lunas` : 'Belum ada dana masuk'}</span>
             </div>
           </div>
         </div>
 
+        <Link
+          href="/admin/orders"
+          className="bg-white p-5 rounded-2xl border border-amber-200/80 shadow-sm flex flex-col justify-between hover:border-amber-400 transition-colors"
+        >
+          <div className="flex items-center justify-between text-[#7A8B99] mb-2">
+            <span className="text-xs font-semibold text-amber-800">Pending Payment</span>
+            <div className="p-2 rounded-xl bg-amber-50 text-amber-600">
+              <Clock className="w-4 h-4" />
+            </div>
+          </div>
+          <div>
+            <h3 className="text-2xl font-black text-amber-700">{formatRupiah(data.pendingSales || 0)}</h3>
+            <div className="flex items-center gap-1 text-[11px] text-amber-700 font-semibold mt-1">
+              <span>
+                {data.pendingOrdersCount > 0
+                  ? `${data.pendingOrdersCount} Menunggu Pembayaran`
+                  : 'Tidak ada tagihan pending'}
+              </span>
+            </div>
+          </div>
+        </Link>
+
         <div className="bg-white p-5 rounded-2xl border border-[#ECE6DC] shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-[#7A8B99] mb-2">
-            <span className="text-xs font-semibold">Total Orders</span>
+            <span className="text-xs font-semibold">Paid Orders</span>
             <div className="p-2 rounded-xl bg-[#EDF3F7] text-[#5C7489]">
               <ShoppingCart className="w-4 h-4" />
             </div>
@@ -117,7 +139,13 @@ export default function AdminOverviewPage() {
           <div>
             <h3 className="text-2xl font-black text-[#14191F]">{data.totalOrders} Orders</h3>
             <div className="flex items-center gap-1 text-[11px] text-[#5C7489] font-medium mt-1">
-              <span>{data.totalOrders === 0 ? 'Siap menerima pesanan baru' : 'Pesanan aktif studio'}</span>
+              <span>
+                {data.pendingOrdersCount > 0
+                  ? `+ ${data.pendingOrdersCount} belum bayar`
+                  : data.totalOrders === 0
+                  ? 'Siap menerima pesanan baru'
+                  : 'Pesanan lunas studio'}
+              </span>
             </div>
           </div>
         </div>
@@ -131,7 +159,7 @@ export default function AdminOverviewPage() {
           </div>
           <div>
             <h3 className="text-2xl font-black text-[#14191F]">{formatRupiah(data.avgOrderValue)}</h3>
-            <span className="text-[11px] text-[#7A8B99]">Across ready & bespoke items</span>
+            <span className="text-[11px] text-[#7A8B99]">Rata-rata pesanan lunas</span>
           </div>
         </div>
 
