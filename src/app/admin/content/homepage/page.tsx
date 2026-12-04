@@ -401,9 +401,9 @@ export default function HomepageEditorPage() {
                       </label>
                       <input
                         type="text"
-                        value={content.heroMainLabel || 'Keychain Custom Data Strava x Where Is It? 3D print Custom'}
+                        value={content.heroMainLabel || 'Keychain Custom Data Strava — WhereIsIt 3D Print'}
                         onChange={(e) => updateContent('heroMainLabel', e.target.value)}
-                        placeholder="Keychain Custom Data Strava x Where Is It? 3D print Custom"
+                        placeholder="Keychain Custom Data Strava — WhereIsIt 3D Print"
                         className="w-full px-3 py-2 rounded-xl bg-white border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
                       />
                     </div>
@@ -568,7 +568,7 @@ export default function HomepageEditorPage() {
                       />
                       <div className="absolute bottom-2.5 left-2.5 right-2.5 bg-[#14191F]/90 backdrop-blur-md text-white text-[10px] px-2.5 py-1.5 rounded-xl font-medium flex items-center justify-between border border-white/10">
                         <span className="truncate max-w-[160px]">
-                          {content.heroMainLabel || 'Keychain Custom Data Strava x Where Is It? 3D print Custom'}
+                          {content.heroMainLabel || 'Keychain Custom Data Strava — WhereIsIt 3D Print'}
                         </span>
                         <span className="text-[#8BA1B4] font-mono shrink-0">
                           {content.heroMainPrice || 'Rp119.000'}

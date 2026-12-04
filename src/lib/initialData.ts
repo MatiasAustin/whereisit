@@ -4,14 +4,14 @@ export const INITIAL_PRODUCTS: Product[] = [
   {
     id: 'prod-strava-keychain',
     slug: 'keychain-strava',
-    name: 'Keychain Custom Data Strava x Where Is It? 3D print Custom',
+    name: 'Keychain Custom Rute Strava 3D Print',
     category: 'Desk Objects',
     price: 119000,
     badge: 'popular',
     shortDescription:
       'Rute lari kamu, sekarang bisa dipegang. Gantungan kunci 3D print dari rute Strava kamu sendiri lengkap dengan peta rute, jarak, pace, dan waktu tempuh.',
     description:
-      'Gantungan Kunci Rute Lari Custom 3D Print — Strava x whereisit? rute lari kamu, sekarang bisa dipegang. gantungan kunci 3d print dari rute strava kamu sendiri — lengkap dengan peta rute, jarak, pace, dan waktu tempuh. cocok buat kenang-kenangan race, pb pertama, atau sekadar bukti kamu pernah lari sejauh itu.',
+      'Gantungan Kunci Rute Lari Custom 3D Print oleh WhereIsIt Studio — rute lari kamu, sekarang bisa dipegang. Gantungan kunci 3D print dari rute Strava kamu sendiri — lengkap dengan peta rute, jarak, pace, dan waktu tempuh. Cocok buat kenang-kenangan race, PB pertama, atau sekadar bukti kamu pernah lari sejauh itu.',
     materials: '3D Print Topografi Timbul, Ring Gantungan Logam',
     dimensions: '60mm x 110mm',
     weight: '45 g',

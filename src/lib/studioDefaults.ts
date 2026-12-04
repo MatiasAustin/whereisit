@@ -29,7 +29,7 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
   heroSpecLayer: '0.12mm Topografi 3D Timbul',
   heroSpecMaterial: '3D Print Custom Objects',
   heroMainImage: '/images/strava-keychain/keychain-04.jpg',
-  heroMainLabel: 'Keychain Custom Data Strava x Where Is It? 3D print Custom',
+  heroMainLabel: 'Keychain Custom Data Strava — WhereIsIt 3D Print',
   heroMainPrice: 'Rp119.000',
   heroMainLink: '/preorder/keychain-strava',
   heroShortcut1Title: '3 Varian Pre-Order',
@@ -87,7 +87,7 @@ export const INITIAL_SETTINGS: StoreSettings = {
   studioAddress: 'Kotabaru Residence 3, Blok Lily No. 5, Pucung, Kotabaru, Karawang, Jawa Barat, Indonesia 41373',
   currency: 'IDR (Rp)',
   taxRate: 0,
-  announcementText: 'Pre-Order Dibuka: Keychain Custom Data Strava x Where Is It? 3D print Custom (Pre-order, dikirim dalam 10 hari)',
+  announcementText: 'Pre-Order Dibuka: Keychain Custom Rute Strava 3D Print — WhereIsIt Studio (Pre-order, dikirim dalam 10 hari)',
   announcementActive: true,
   shippingCarriers: DEFAULT_SHIPPING_CARRIERS,
   paymentMethods: [

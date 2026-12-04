@@ -181,7 +181,7 @@ export default function StravaKeychainLandingPage() {
                 <div className="p-5 rounded-3xl bg-[#14191F] text-white border border-[#26333E] shadow-xl space-y-4">
                   <div className="flex items-center justify-between px-1">
                     <span className="text-xs font-mono uppercase tracking-wider text-[#8BA1B4]">
-                      Strava x WhereIsIt
+                      WhereIsIt Custom 3D
                     </span>
                     <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[#5C7489] text-white">
                       60mm x 110mm

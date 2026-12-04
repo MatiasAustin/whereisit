@@ -38,19 +38,19 @@ export const STRAVA_PRODUCT_CONFIG = {
     topRequestedRaces: 'Borobudur Marathon, Jakarta Running Festival, Full Marathon',
   },
 
-  // 3 Confirmed Variations: Tanpa Kartu, Emoney & Flazz (Batch 2)
+  // 3 Confirmed Variations: Keychain Only, Emoney & Flazz by BCA (Batch 2)
   variations: [
     {
       id: 'var-57x94',
       name: '60mm x 110mm',
       price: 119000,
       image: '/images/strava-keychain/keychain-04.jpg',
-      badge: 'Tanpa Kartu',
-      shortDesc: 'Keychain rute Strava 3D ukuran 60mm x 110mm tanpa chip kartu tap.',
+      badge: 'Keychain Only',
+      shortDesc: 'Keychain Only ukuran 60mm x 110mm — tanpa fungsi tap E-Money / Flazz.',
       features: [
+        'Keychain Only — tanpa fungsi tap E-Money / Flazz',
         'Cetak 3D rute lari custom (60mm x 110mm)',
         'Peta rute, jarak, pace, & waktu tempuh',
-        'Garis rute timbul oranye khas Strava',
         'Termasuk ring gantungan kunci',
       ],
       includesEmoney: false,
@@ -77,16 +77,16 @@ export const STRAVA_PRODUCT_CONFIG = {
       name: '60mm x 110mm Flazz',
       price: 220000,
       image: '/images/strava-keychain/keychain-06.jpg',
-      badge: 'Varian Flazz',
-      shortDesc: 'Keychain rute Strava 3D ukuran 60mm x 110mm dengan chip BCA Flazz aktif.',
+      badge: 'Flazz by BCA',
+      shortDesc: 'Keychain rute Strava 3D ukuran 60mm x 110mm dengan kartu Flazz by BCA aktif.',
       features: [
+        'Termasuk kartu Flazz by BCA aktif — siap tap',
         'Cetak 3D rute lari custom (60mm x 110mm)',
-        'Chip BCA Flazz terintegrasi & siap tap',
         'Peta rute, jarak, pace, & waktu tempuh',
         'Termasuk ring gantungan kunci',
       ],
       includesEmoney: true,
-      emoneyNote: 'Detail desain dikonfirmasi via WhatsApp sebelum cetak.',
+      emoneyNote: 'Menggunakan kartu Flazz by BCA aktif; detail desain dikonfirmasi via WhatsApp sebelum cetak.',
     },
   ] as StravaVariation[],
 
