@@ -23,6 +23,7 @@ import {
   Trash2,
   Plus,
   FileSpreadsheet,
+  FileText,
   Truck,
   DollarSign,
   TrendingUp,
@@ -80,6 +81,48 @@ const COURIER_OPTIONS = [
   'Ambil di Studio',
   'Lainnya',
 ];
+
+const parseCustomerFormNotes = (notes?: string) => {
+  const raw = String(notes || '').trim();
+  const entries: { label: string; value: string; url?: string }[] = [];
+  let stravaUrl = '';
+  let keychainName = '';
+  let pace = '';
+  let routeColor = '';
+
+  if (!raw) return { entries, stravaUrl, keychainName, pace, routeColor };
+
+  for (const line of raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+    const idx = line.indexOf(':');
+    if (idx > 0) {
+      const label = line.slice(0, idx).trim();
+      const value = line.slice(idx + 1).trim();
+      const urlMatch = value.match(/https?:\/\/\S+/i);
+      entries.push({ label, value, url: urlMatch ? urlMatch[0] : undefined });
+
+      const lower = label.toLowerCase();
+      if (lower.includes('strava')) {
+        stravaUrl = urlMatch ? urlMatch[0] : value;
+      } else if (lower.includes('keychain') || (lower.includes('nama') && lower.includes('cetak'))) {
+        keychainName = value;
+      } else if (lower.includes('pace')) {
+        pace = value;
+      } else if (lower.includes('warna')) {
+        routeColor = value;
+      }
+    } else {
+      const urlMatch = line.match(/https?:\/\/\S+/i);
+      entries.push({ label: 'Catatan', value: line, url: urlMatch ? urlMatch[0] : undefined });
+    }
+  }
+
+  if (!stravaUrl) {
+    const anyUrl = raw.match(/https?:\/\/(?:www\.)?(?:strava\.app\.link|strava\.com)\/\S+/i);
+    if (anyUrl) stravaUrl = anyUrl[0];
+  }
+
+  return { entries, stravaUrl, keychainName, pace, routeColor };
+};
 
 export default function OrdersPage() {
   const { showSuccess, showError } = useToast();
@@ -510,19 +553,25 @@ export default function OrdersPage() {
           shippedAt: editShippedAt.trim(),
           estimatedCompletionDate: editEstDate.trim(),
           invoiceNo: editInvoiceNo.trim(),
-          stravaData: selectedStravaOrder.stravaData
-            ? {
-                ...selectedStravaOrder.stravaData,
-                eventName: editEventName.trim(),
-                eventDate: editEventDate.trim(),
-                distance: editDistance.trim(),
-                pace: editPace.trim(),
-                duration: editDuration.trim(),
-                engravedText: editEngravedText.trim(),
-                stravaUrl: editStravaUrl.trim(),
-                adminNotes: editBuyerNotes.trim(),
-              }
-            : undefined,
+          stravaData:
+            selectedStravaOrder.stravaData ||
+            editStravaUrl.trim() ||
+            editKeychainName.trim() ||
+            editEventName.trim() ||
+            editPace.trim()
+              ? {
+                  ...(selectedStravaOrder.stravaData || { images: [] }),
+                  eventName: editEventName.trim(),
+                  eventDate: editEventDate.trim(),
+                  distance: editDistance.trim(),
+                  pace: editPace.trim(),
+                  duration: editDuration.trim(),
+                  keychainName: editKeychainName.trim(),
+                  engravedText: editEngravedText.trim(),
+                  stravaUrl: editStravaUrl.trim(),
+                  adminNotes: editBuyerNotes.trim(),
+                }
+              : undefined,
           productionUpdates: {
             ...selectedStravaOrder.production,
             courierName: editCourier.trim(),
@@ -568,8 +617,21 @@ export default function OrdersPage() {
     setEditQty(order.qty ?? order.paymentDetails?.qty ?? 1);
     setEditUnitPrice(order.unitPrice ?? order.price ?? 119000);
     setEditTotal(order.total || 119000);
-    setEditDpPaid(order.dpPaid ?? order.paymentDetails?.dpPaid ?? 0);
-    setEditRemainingBalance(order.remainingBalance ?? order.paymentDetails?.remainingBalance ?? 0);
+    const parsedNotes = parseCustomerFormNotes(order.customer?.notes);
+    const isLunasOrder =
+      order.paymentStatus === 'Lunas' ||
+      (Boolean(order.paymentVerified) && order.paymentStatus !== 'DP');
+    const resolvedTotal = Number(order.total || order.price || 119000);
+    setEditDpPaid(
+      isLunasOrder
+        ? resolvedTotal
+        : Number(order.dpPaid ?? order.paymentDetails?.dpPaid ?? 0)
+    );
+    setEditRemainingBalance(
+      isLunasOrder
+        ? 0
+        : Number(order.remainingBalance ?? order.paymentDetails?.remainingBalance ?? resolvedTotal)
+    );
     setEditChannel(order.channel || order.paymentDetails?.channel || 'Direct TF');
     setEditCourier(order.shippingCourier || order.production?.courierName || order.production?.courier || 'JNE');
     setEditResi(order.trackingNumber || order.production?.trackingNumber || order.production?.resiNumber || '');
@@ -578,14 +640,18 @@ export default function OrdersPage() {
     setEditInvoiceNo(order.invoiceNo || order.paymentDetails?.invoiceNo || order.paymentDetails?.invoiceId || '');
     setEditNeedsConfirmation(Boolean(order.needsAdminConfirmation || order.variationName?.toLowerCase().includes('belum dikonfirmasi')));
 
-    setEditEventName(order.stravaData?.eventName || '');
+    setEditEventName(order.stravaData?.eventName || parsedNotes.keychainName || '');
     setEditEventDate(order.stravaData?.eventDate || '');
     setEditDistance(order.stravaData?.distance || '');
-    setEditPace(order.stravaData?.pace || '');
+    setEditPace(order.stravaData?.pace || parsedNotes.pace || '');
     setEditDuration(order.stravaData?.duration || '');
-    setEditEngravedText(order.stravaData?.engravedText || '');
-    setEditStravaUrl(order.stravaData?.stravaUrl || '');
-    setEditBuyerNotes(order.stravaData?.adminNotes || '');
+    setEditKeychainName(order.stravaData?.keychainName || parsedNotes.keychainName || order.customer?.fullName || '');
+    setEditEngravedText(order.stravaData?.engravedText || parsedNotes.keychainName || '');
+    setEditStravaUrl(order.stravaData?.stravaUrl || parsedNotes.stravaUrl || '');
+    setEditBuyerNotes(
+      order.stravaData?.adminNotes ||
+        (parsedNotes.routeColor ? `Warna Route: ${parsedNotes.routeColor}` : '')
+    );
     setEditAdminNotes(order.production?.adminNotes || order.production?.internalAdminNotes || '');
     setEditAssignedMachine(order.production?.assignedMachine || '');
   };
@@ -1316,7 +1382,9 @@ export default function OrdersPage() {
                     </tr>
                   ) : (
                     filteredStravaOrders.map((o) => {
-                      const hasData = Boolean(o.stravaData?.stravaUrl);
+                      const parsedFormNotes = parseCustomerFormNotes(o.customer?.notes);
+                      const resolvedStravaUrl = o.stravaData?.stravaUrl || parsedFormNotes.stravaUrl;
+                      const hasData = Boolean(resolvedStravaUrl || parsedFormNotes.entries.length > 0);
                       const isUnconfirmed = Boolean(
                         o.needsAdminConfirmation || 
                         o.variationName?.toLowerCase().includes('belum dikonfirmasi') ||
@@ -1447,10 +1515,23 @@ export default function OrdersPage() {
                           {/* 11. STATUS DATA STRAVA */}
                           <td className="px-3 py-3.5 whitespace-nowrap">
                             {hasData ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold text-[11px] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                                <CheckCircle2 className="w-3 h-3" />
-                                <span>{o.stravaData?.eventName || 'Data Masuk'}</span>
-                              </span>
+                              <div className="flex flex-col items-start gap-1">
+                                <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold text-[11px] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  <span>{o.stravaData?.keychainName || parsedFormNotes.keychainName || o.stravaData?.eventName || 'Data Masuk'}</span>
+                                </span>
+                                {resolvedStravaUrl && (
+                                  <a
+                                    href={resolvedStravaUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#5C7489] hover:text-[#14191F] hover:underline"
+                                  >
+                                    <span>Buka Link Strava</span>
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                )}
+                              </div>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-amber-700 font-semibold text-[11px] bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                                 <AlertCircle className="w-3 h-3" />
@@ -2065,6 +2146,57 @@ export default function OrdersPage() {
                   </div>
                 </div>
               </div>
+
+              {/* 3b. Jawaban Form PO Customer (Read-Only Raw Form Submission) */}
+              {(() => {
+                const parsed = parseCustomerFormNotes(selectedStravaOrder.customer?.notes);
+                if (parsed.entries.length === 0) return null;
+                return (
+                  <div className="p-5 rounded-2xl bg-[#EDF3F7]/60 border border-[#C5D5E2] space-y-3">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#C5D5E2]/70">
+                      <span className="text-xs font-black uppercase tracking-wider text-[#14191F] flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5 text-[#5C7489]" />
+                        <span>Jawaban Form PO dari Customer</span>
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                        {parsed.entries.length} Isian Masuk
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {parsed.entries.map((entry, i) => (
+                        <div
+                          key={`${entry.label}-${i}`}
+                          className="p-3 rounded-xl bg-white border border-[#DCE5EC] space-y-0.5"
+                        >
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-[#5C7489]">
+                            {entry.label}
+                          </div>
+                          {entry.url ? (
+                            <div className="space-y-1">
+                              <p className="text-xs font-semibold text-[#14191F] break-all">
+                                {entry.value}
+                              </p>
+                              <a
+                                href={entry.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#5C7489] hover:text-[#14191F] underline"
+                              >
+                                <span>Buka Tautan</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </div>
+                          ) : (
+                            <p className="text-xs font-semibold text-[#14191F] break-words">
+                              {entry.value}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* 4. Detail Strava (Editable) */}
               <div className="p-5 rounded-2xl border border-[#ECE6DC] space-y-4">

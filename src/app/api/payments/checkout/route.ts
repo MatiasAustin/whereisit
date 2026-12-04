@@ -278,6 +278,71 @@ export async function POST(request: Request) {
     const total = Math.max(1000, price - stravaProductDiscount + effectiveShippingFee);
     const redirectUrl = `${siteUrl}/payment-success?orderId=${encodeURIComponent(orderId)}`;
 
+    const combinedNotes = [
+      customer.notes?.trim() || '',
+      stravaVoucher.appliedCode
+        ? `Voucher: ${stravaVoucher.appliedCode} (-Rp${stravaVoucher.discountAmount.toLocaleString('id-ID')})`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    // Auto-extract Strava PO form answers from customer.notes into structured stravaData
+    const extractStravaDataFromNotes = (notesText: string) => {
+      const lines = notesText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      let stravaUrl = '';
+      let keychainName = '';
+      let pace = '';
+      let routeColor = '';
+      let eventName = '';
+
+      for (const line of lines) {
+        const idx = line.indexOf(':');
+        if (idx === -1) continue;
+        const key = line.slice(0, idx).trim().toLowerCase();
+        const val = line.slice(idx + 1).trim();
+        if (!val) continue;
+        if (key.includes('strava')) {
+          const urlMatch = val.match(/https?:\/\/\S+/i);
+          stravaUrl = urlMatch ? urlMatch[0] : val;
+        } else if (key.includes('keychain') || (key.includes('nama') && key.includes('cetak'))) {
+          keychainName = val;
+        } else if (key.includes('pace')) {
+          pace = val;
+        } else if (key.includes('warna')) {
+          routeColor = val;
+        } else if (key.includes('event')) {
+          eventName = val;
+        }
+      }
+
+      if (!stravaUrl) {
+        const anyUrl = notesText.match(/https?:\/\/(?:www\.)?(?:strava\.app\.link|strava\.com)\/\S+/i);
+        if (anyUrl) stravaUrl = anyUrl[0];
+      }
+
+      if (!stravaUrl && !keychainName && !pace && !routeColor) return undefined;
+      return {
+        stravaUrl,
+        images: [],
+        eventName: eventName || keychainName || customer.fullName.trim(),
+        eventDate: '',
+        distance: '',
+        pace,
+        duration: '',
+        keychainName: keychainName || customer.fullName.trim(),
+        routeColor,
+        engravedText: keychainName || '',
+        adminNotes: routeColor ? `Warna Route: ${routeColor}` : '',
+        submittedAt: new Date().toISOString(),
+      };
+    };
+
+    const parsedStravaData = existingOrder?.stravaData || extractStravaDataFromNotes(combinedNotes);
+
     const newOrder: StravaPreOrder = {
       id: orderId,
       orderNumber: orderId,
@@ -291,12 +356,7 @@ export async function POST(request: Request) {
         address: customer.address.trim(),
         city: customer.city?.trim() || validRegion,
         postalCode: customer.postalCode?.trim() || '',
-        notes: [
-          customer.notes?.trim() || '',
-          stravaVoucher.appliedCode ? `Voucher: ${stravaVoucher.appliedCode} (-Rp${stravaVoucher.discountAmount.toLocaleString('id-ID')})` : '',
-        ]
-          .filter(Boolean)
-          .join('\n'),
+        notes: combinedNotes,
       },
       price,
       subtotal: price,
@@ -308,6 +368,7 @@ export async function POST(request: Request) {
           ? existingOrder.status
           : 'Menunggu Pembayaran',
       paymentMethod: `${gwMeta.name} (QRIS, VA, E-Wallet, Kartu)`,
+      ...(parsedStravaData ? { stravaData: parsedStravaData } : {}),
       createdAt: existingOrder?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
