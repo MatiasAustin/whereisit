@@ -2537,7 +2537,22 @@ export async function getPublicProductionQueue(): Promise<{
     'Siap Kirim',
   ];
 
-  const activeStravaOrders = stravaOrders.filter((o) => activeStatuses.includes(o.status));
+  const isPaidStravaOrder = (o: StravaPreOrder) => {
+    const rawPay = String(o.paymentStatus || '').trim();
+    if (o.status === 'Menunggu Pembayaran' || o.status === 'Baru' || o.status === 'Batal') return false;
+    if (rawPay === 'Belum Bayar' || rawPay === 'PENDING' || rawPay === 'Batal' || rawPay === 'FAILED') return false;
+    return (
+      rawPay === 'Lunas' ||
+      rawPay === 'PAID' ||
+      rawPay === 'VERIFIED' ||
+      rawPay === 'DP' ||
+      Boolean(o.paymentVerified)
+    );
+  };
+
+  const activeStravaOrders = stravaOrders.filter(
+    (o) => activeStatuses.includes(o.status) && isPaidStravaOrder(o)
+  );
   const seenKeys = new Set(
     stravaOrders.flatMap((o) => [o.id, o.orderNumber].filter(Boolean).map((v) => String(v).toUpperCase()))
   );

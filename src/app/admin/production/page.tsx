@@ -96,7 +96,7 @@ const COLUMNS: ColumnConfig[] = [
 
 function getStageForOrder(order: StravaPreOrder): KanbanStageKey {
   const status = order.status;
-  if (['Menunggu Pembayaran', 'Dibayar — Data Belum Lengkap', 'Data Diterima — Menunggu Konfirmasi Desain'].includes(status)) {
+  if (['Dibayar — Data Belum Lengkap', 'Data Diterima — Menunggu Konfirmasi Desain'].includes(status)) {
     return 'QUEUE';
   }
   if (status === 'Desain Dikonfirmasi') {

@@ -30,11 +30,30 @@ export async function GET() {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
     }
 
-    const [batches, stravaOrders, storeOrders] = await Promise.all([
+    const [batches, stravaOrdersRaw, storeOrdersRaw] = await Promise.all([
       getProductionBatches(),
       getStravaOrders(),
       getOrders(),
     ]);
+
+    // Strictly exclude unpaid / pending-payment and cancelled orders from the Production Queue
+    const stravaOrders = stravaOrdersRaw.filter((o) => {
+      if (o.isExample || String(o.id || '').includes('EXAMPLE')) return false;
+      const rawPay = String(o.paymentStatus || '').trim();
+      if (o.status === 'Menunggu Pembayaran' || o.status === 'Baru' || o.status === 'Batal') return false;
+      if (rawPay === 'Belum Bayar' || rawPay === 'PENDING' || rawPay === 'Batal') return false;
+      return (
+        rawPay === 'Lunas' ||
+        rawPay === 'PAID' ||
+        rawPay === 'VERIFIED' ||
+        rawPay === 'DP' ||
+        Boolean(o.paymentVerified)
+      );
+    });
+
+    const storeOrders = storeOrdersRaw.filter(
+      (o) => o.paymentStatus === 'PAID' || o.paymentStatus === 'VERIFIED'
+    );
 
     return NextResponse.json({
       success: true,
