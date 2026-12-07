@@ -56,6 +56,13 @@ export const EDIT_CASE_PRESETS: EditCasePreset[] = [
       'Detail alamat pengiriman kamu (nomor rumah / RT-RW / patokan / kode pos) masih kurang lengkap untuk cetak resi ekspedisi. Mohon lengkapi alamat pengiriman kamu lewat tombol Revisi Detail di bawah.',
   },
   {
+    id: 'wa_unreachable',
+    label: 'No. WA Tidak Bisa Dihubungi',
+    caseTitle: 'Nomor WhatsApp Tidak Aktif / Tidak Dapat Dihubungi',
+    caseInstruction:
+      'Tim kami mencoba menghubungi nomor WhatsApp yang kamu daftarkan namun belum berhasil terhubung. Mohon perbarui nomor WhatsApp aktif kamu (serta cek kembali detail pesananmu) lewat tombol Revisi Detail di bawah agar koordinasi desain & pengiriman berjalan lancar.',
+  },
+  {
     id: 'custom',
     label: 'Kendala Lain (Custom)',
     caseTitle: 'Perlu Konfirmasi & Perbaikan Data Pesanan',

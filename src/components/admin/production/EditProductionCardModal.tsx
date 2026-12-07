@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { StravaPreOrder, ProductionBatch, StravaOrderStatus } from '@/types';
 import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
+import { RequestEditModal } from '@/components/admin/orders/RequestEditModal';
 
 interface EditProductionCardModalProps {
   order: StravaPreOrder | null;
@@ -72,6 +73,7 @@ export function EditProductionCardModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showRequestEditModal, setShowRequestEditModal] = useState(false);
 
   const approvalStatus = order.production?.designApprovalStatus || 'NONE';
   const revisionHistory = order.production?.designRevisionHistory || [];
@@ -198,6 +200,15 @@ export function EditProductionCardModal({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowRequestEditModal(true)}
+              className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              title="Kirim email permintaan perbaikan data ke customer (Link Strava privat, WA tidak aktif, dll)"
+            >
+              <AlertCircle className="w-3.5 h-3.5" />
+              <span>Request Edit Data</span>
+            </button>
             <a
               href={waUrl}
               target="_blank"
@@ -611,6 +622,17 @@ export function EditProductionCardModal({
           </div>
         </form>
       </div>
+
+      {/* Request Edit Data Modal (Strava private, WA unreachable, etc.) */}
+      <RequestEditModal
+        isOpen={showRequestEditModal}
+        order={order}
+        onClose={() => setShowRequestEditModal(false)}
+        onSent={() => {
+          setShowRequestEditModal(false);
+          onSaved();
+        }}
+      />
     </div>
   );
 }
