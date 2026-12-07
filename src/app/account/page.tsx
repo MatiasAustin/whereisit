@@ -1251,6 +1251,17 @@ export default function CustomerAccountDashboardPage() {
                   <li>• <strong>Garis Rute Timbul:</strong> Orange / Biru (kontras)</li>
                   <li>• <strong>Dot Start &amp; Finish:</strong> Hijau &amp; Hitam–Putih</li>
                 </ul>
+                <div className="pt-1.5">
+                  <a
+                    href="/preorder/keychain-strava"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#14191F] hover:text-white border border-[#DDD5C7] text-[11px] font-bold text-[#14191F] transition-colors"
+                  >
+                    <span>Lihat Contoh Hasil Fisik 3D di Website</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
               </div>
 
               {designModalOrder.designPreviewNote && (

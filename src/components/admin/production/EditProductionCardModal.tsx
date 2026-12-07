@@ -46,7 +46,7 @@ const DESIGNER_NOTE_PRESETS = [
   {
     id: 'filament_spec',
     label: 'Spek Warna Filament 3D',
-    text: 'Halo! Sebagai info, gambar di atas adalah preview 2D untuk pengecekan jalur rute & teks. Untuk hasil fisik 3D print-nya tidak dicetak warna 2D, melainkan memakai filament multi-warna timbul: Base Card Hitam, Base Map 3D Abu-abu (relief), Garis Rute Orange/Biru timbul (sangat kontras), Dot Start Hijau, dan Dot Finish Hitam bercorak Putih. Jika bentuk rute & datanya sudah sesuai, silakan klik Setujui Desain ya!',
+    text: 'Halo! Sebagai info, gambar di atas adalah preview 2D untuk pengecekan jalur rute & teks. Untuk hasil fisik 3D print-nya tidak dicetak warna 2D, melainkan memakai filament multi-warna timbul: Base Card Hitam, Base Map 3D Abu-abu (relief), Garis Rute Orange/Biru timbul (sangat kontras), Dot Start Hijau, dan Dot Finish Hitam bercorak Putih. Kamu bisa lihat contoh hasil fisik 3D-nya di website: https://www.whereisitofc.store/preorder/keychain-strava — Jika bentuk rute & datanya sudah sesuai, silakan klik Setujui Desain ya!',
   },
   {
     id: 'check_spelling',

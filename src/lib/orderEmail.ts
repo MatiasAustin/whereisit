@@ -890,6 +890,9 @@ export async function sendDesignPreviewEmail(
           <strong style="color:#14191F;">Info Hasil Cetak 3D Fisik (Filament PLA+):</strong><br/>
           Preview di atas adalah acuan 2D untuk cek jalur rute &amp; teks. Hasil fisik dicetak 3D timbul dengan spesifikasi warna:
           <strong>Base Card Hitam</strong> • <strong>Base Map 3D Abu-abu</strong> • <strong>Rute Timbul Orange / Biru (kontras)</strong> • <strong>Dot Start Hijau</strong> • <strong>Dot Finish Hitam–Putih</strong>.
+          <div style="margin-top:10px;">
+            <a href="${SITE_URL}/preorder/keychain-strava" style="display:inline-block;padding:7px 14px;border-radius:999px;background:#FFFFFF;border:1px solid #DDD5C7;color:#14191F;text-decoration:none;font-size:11px;font-weight:700;">Lihat Contoh Hasil Fisik 3D di Website &rarr;</a>
+          </div>
         </div>
         ${noteBlock}
       </div>
