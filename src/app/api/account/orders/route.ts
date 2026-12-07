@@ -259,7 +259,7 @@ export async function PATCH(request: Request) {
         );
       }
 
-      sendDesignFeedbackAdminAlertEmail({
+      await sendDesignFeedbackAdminAlertEmail({
         orderNumber: targetStrava.orderNumber || targetStrava.id,
         customerName: targetStrava.customer?.fullName || customerDisplayName,
         customerEmail: userEmail,
@@ -326,23 +326,24 @@ export async function PATCH(request: Request) {
         );
       }
 
-      pushCustomerNotification({
-        email: targetStrava.customer?.email || userEmail,
-        phone: targetStrava.customer?.phone,
-        orderNumber: targetStrava.orderNumber || targetStrava.id,
-        status: 'Data Diterima — Menunggu Konfirmasi Desain',
-        customTitle: 'Permintaan Revisi Terkirim',
-        customMessage: `Catatan revisi kamu sudah diterima tim desain: "${revisionNote}". Kami akan segera mengirimkan preview terbaru.`,
-      }).catch(() => {});
-
-      sendDesignFeedbackAdminAlertEmail({
-        orderNumber: targetStrava.orderNumber || targetStrava.id,
-        customerName: targetStrava.customer?.fullName || customerDisplayName,
-        customerEmail: userEmail,
-        itemTitle: `Keychain Custom Strava — ${targetStrava.variationName}`,
-        action: 'REVISION_REQUESTED',
-        revisionNote,
-      }).catch(() => {});
+      await Promise.allSettled([
+        pushCustomerNotification({
+          email: targetStrava.customer?.email || userEmail,
+          phone: targetStrava.customer?.phone,
+          orderNumber: targetStrava.orderNumber || targetStrava.id,
+          status: 'Data Diterima — Menunggu Konfirmasi Desain',
+          customTitle: 'Permintaan Revisi Terkirim',
+          customMessage: `Catatan revisi kamu sudah diterima tim desain: "${revisionNote}". Kami akan segera mengirimkan preview terbaru.`,
+        }).catch(() => {}),
+        sendDesignFeedbackAdminAlertEmail({
+          orderNumber: targetStrava.orderNumber || targetStrava.id,
+          customerName: targetStrava.customer?.fullName || customerDisplayName,
+          customerEmail: userEmail,
+          itemTitle: `Keychain Custom Strava — ${targetStrava.variationName}`,
+          action: 'REVISION_REQUESTED',
+          revisionNote,
+        }).catch(() => {}),
+      ]);
 
       return NextResponse.json({
         success: true,
@@ -386,7 +387,7 @@ export async function PATCH(request: Request) {
           return NextResponse.json({ success: false, error: result.error }, { status: 400 });
         }
 
-        sendDesignFeedbackAdminAlertEmail({
+        await sendDesignFeedbackAdminAlertEmail({
           orderNumber: targetStrava.orderNumber || targetStrava.id,
           customerName: targetStrava.customer?.fullName || customerDisplayName,
           customerEmail: userEmail,

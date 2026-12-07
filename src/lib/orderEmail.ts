@@ -1055,7 +1055,33 @@ export async function sendDesignFeedbackAdminAlertEmail(
           htmlContent: html,
         }),
       });
-      if (!res.ok) return { success: false, sentTo: [], error: `Brevo ${res.status}` };
+      const resText = await res.text();
+      if (!res.ok) {
+        const errMsg = `Brevo ${res.status}: ${resText.slice(0, 160)}`;
+        await recordEmailLog({
+          type: 'ADMIN_ALERT',
+          to: recipients.join(', '),
+          subject,
+          orderNumber: payload.orderNumber,
+          provider: 'brevo',
+          status: 'FAILED',
+          error: errMsg,
+        });
+        return { success: false, sentTo: [], error: errMsg };
+      }
+      let messageId: string | undefined;
+      try {
+        messageId = JSON.parse(resText)?.messageId;
+      } catch {}
+      await recordEmailLog({
+        type: 'ADMIN_ALERT',
+        to: recipients.join(', '),
+        subject,
+        orderNumber: payload.orderNumber,
+        provider: 'brevo',
+        status: 'SENT',
+        messageId,
+      });
       return { success: true, sentTo: recipients };
     }
 
@@ -1072,7 +1098,33 @@ export async function sendDesignFeedbackAdminAlertEmail(
         html,
       }),
     });
-    if (!res.ok) return { success: false, sentTo: [], error: `Resend ${res.status}` };
+    const resText = await res.text();
+    if (!res.ok) {
+      const errMsg = `Resend ${res.status}: ${resText.slice(0, 160)}`;
+      await recordEmailLog({
+        type: 'ADMIN_ALERT',
+        to: recipients.join(', '),
+        subject,
+        orderNumber: payload.orderNumber,
+        provider: 'resend',
+        status: 'FAILED',
+        error: errMsg,
+      });
+      return { success: false, sentTo: [], error: errMsg };
+    }
+    let messageId: string | undefined;
+    try {
+      messageId = JSON.parse(resText)?.id;
+    } catch {}
+    await recordEmailLog({
+      type: 'ADMIN_ALERT',
+      to: recipients.join(', '),
+      subject,
+      orderNumber: payload.orderNumber,
+      provider: 'resend',
+      status: 'SENT',
+      messageId,
+    });
     return { success: true, sentTo: recipients };
   } catch (err: any) {
     return { success: false, sentTo: [], error: err?.message || 'Gagal kirim alert admin' };

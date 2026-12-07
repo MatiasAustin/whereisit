@@ -2298,28 +2298,34 @@ export async function updateStravaOrderStatus(
   // Trigger in-app dashboard notification + status update email when production status changes
   if (!skipStatusEmail && updated.status !== current.status && updated.status !== 'Menunggu Pembayaran' && updated.status !== 'Baru') {
     const copy = getStatusCopy(updated.status, updated.trackingNumber, updated.shippingCourier);
-    pushCustomerNotification({
-      email: updated.customer?.email,
-      phone: updated.customer?.phone,
-      orderNumber: updated.orderNumber || updated.id,
-      status: updated.status,
-      trackingNumber: updated.trackingNumber,
-      courier: updated.shippingCourier,
-    }).catch(() => {});
+    const sideEffects: Promise<unknown>[] = [
+      pushCustomerNotification({
+        email: updated.customer?.email,
+        phone: updated.customer?.phone,
+        orderNumber: updated.orderNumber || updated.id,
+        status: updated.status,
+        trackingNumber: updated.trackingNumber,
+        courier: updated.shippingCourier,
+      }).catch(() => {}),
+    ];
 
     if (updated.customer?.email) {
-      sendOrderStatusUpdateEmail({
-        toEmail: updated.customer.email,
-        customerName: updated.customer.fullName || 'Pelanggan WhereIsIt',
-        orderNumber: updated.orderNumber || updated.id,
-        itemTitle: `Keychain Custom Strava — ${updated.variationName}`,
-        statusLabel: updated.status,
-        headline: copy.title,
-        description: copy.message,
-        courier: updated.shippingCourier,
-        trackingNumber: updated.trackingNumber,
-      }).catch(() => {});
+      sideEffects.push(
+        sendOrderStatusUpdateEmail({
+          toEmail: updated.customer.email,
+          customerName: updated.customer.fullName || 'Pelanggan WhereIsIt',
+          orderNumber: updated.orderNumber || updated.id,
+          itemTitle: `Keychain Custom Strava — ${updated.variationName}`,
+          statusLabel: updated.status,
+          headline: copy.title,
+          description: copy.message,
+          courier: updated.shippingCourier,
+          trackingNumber: updated.trackingNumber,
+        }).catch(() => {})
+      );
     }
+
+    await Promise.allSettled(sideEffects);
   }
 
   return { success: true };
