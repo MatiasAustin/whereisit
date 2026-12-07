@@ -1,7 +1,60 @@
 import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
 import { getAdminTeamConfig } from '@/lib/adminTeam';
+import crypto from 'crypto';
 
 export type EmailProvider = 'brevo' | 'resend';
+
+export interface EmailLogEntry {
+  id: string;
+  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'TEST';
+  to: string;
+  subject: string;
+  orderNumber?: string;
+  provider: EmailProvider;
+  status: 'SENT' | 'FAILED';
+  messageId?: string;
+  error?: string;
+  createdAt: string;
+}
+
+export async function getEmailLogs(): Promise<EmailLogEntry[]> {
+  const supabase = await getResolvedSupabaseServerClient();
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from('store_settings')
+      .select('data')
+      .eq('id', 'email_logs')
+      .maybeSingle();
+    if (!error && data?.data && Array.isArray(data.data.logs)) {
+      return data.data.logs as EmailLogEntry[];
+    }
+  } catch {}
+  return [];
+}
+
+async function recordEmailLog(entry: Omit<EmailLogEntry, 'id' | 'createdAt'>): Promise<void> {
+  const supabase = await getResolvedSupabaseServerClient();
+  if (!supabase) return;
+  try {
+    const existing = await getEmailLogs();
+    const now = new Date().toISOString();
+    const full: EmailLogEntry = {
+      id: `eml-${crypto.randomBytes(5).toString('hex')}`,
+      ...entry,
+      createdAt: now,
+    };
+    const next = [full, ...existing].slice(0, 200);
+    await supabase.from('store_settings').upsert(
+      {
+        id: 'email_logs',
+        data: { logs: next, updatedAt: now },
+        updated_at: now,
+      },
+      { onConflict: 'id' }
+    );
+  } catch {}
+}
 
 export interface EmailNotificationConfig {
   enabled: boolean;
@@ -173,7 +226,8 @@ export function buildOrderEmailHtml(p: OrderEmailPayload): { subject: string; ht
 
 export async function sendOrderConfirmationEmail(
   payload: OrderEmailPayload,
-  overrideConfig?: EmailNotificationConfig
+  overrideConfig?: EmailNotificationConfig,
+  logType: EmailLogEntry['type'] = 'ORDER_CONFIRMATION'
 ): Promise<{ success: boolean; error?: string }> {
   const toEmail = String(payload.toEmail || '').trim().toLowerCase();
   if (!toEmail || !toEmail.includes('@') || toEmail.endsWith('@whereisit.studio') || toEmail.endsWith('@manual.order')) {
@@ -205,8 +259,12 @@ export async function sendOrderConfirmationEmail(
       });
       if (!res.ok) {
         const errText = await res.text();
-        return { success: false, error: `Brevo ${res.status}: ${errText.slice(0, 180)}` };
+        const errMsg = `Brevo ${res.status}: ${errText.slice(0, 180)}`;
+        await recordEmailLog({ type: logType, to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'FAILED', error: errMsg });
+        return { success: false, error: errMsg };
       }
+      const okJson = await res.json().catch(() => ({}));
+      await recordEmailLog({ type: logType, to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
     }
 
@@ -226,11 +284,17 @@ export async function sendOrderConfirmationEmail(
     });
     if (!res.ok) {
       const errText = await res.text();
-      return { success: false, error: `Resend ${res.status}: ${errText.slice(0, 180)}` };
+      const errMsg = `Resend ${res.status}: ${errText.slice(0, 180)}`;
+      await recordEmailLog({ type: logType, to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'resend', status: 'FAILED', error: errMsg });
+      return { success: false, error: errMsg };
     }
+    const okJson = await res.json().catch(() => ({}));
+    await recordEmailLog({ type: logType, to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'resend', status: 'SENT', messageId: okJson?.id });
     return { success: true };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Gagal mengirim email' };
+    const errMsg = err?.message || 'Gagal mengirim email';
+    await recordEmailLog({ type: logType, to: toEmail, subject, orderNumber: payload.orderNumber, provider: cfg.provider, status: 'FAILED', error: errMsg });
+    return { success: false, error: errMsg };
   }
 }
 
@@ -264,7 +328,11 @@ export async function sendOrderStatusUpdateEmail(
     return { success: false, error: 'Email notifikasi belum diaktifkan' };
   }
 
-  const loginUrl = `${SITE_URL}/login`;
+  const isShipped = payload.statusLabel === 'Dikirim' || payload.statusLabel === 'SHIPPED';
+  const loginUrl = isShipped
+    ? `${SITE_URL}/account?confirm=${encodeURIComponent(payload.orderNumber)}`
+    : `${SITE_URL}/account`;
+  const ctaLabel = isShipped ? 'Pantau & Konfirmasi Pesanan Diterima' : 'Pantau di Dashboard Saya';
   const trackUrl = `${SITE_URL}/track?orderId=${encodeURIComponent(payload.orderNumber)}`;
   const subject = `[Update Pesanan #${payload.orderNumber}] ${payload.headline} — WhereIsIt`;
 
@@ -302,7 +370,7 @@ export async function sendOrderStatusUpdateEmail(
       </div>
 
       <div style="padding:24px 28px;text-align:center;">
-        <a href="${loginUrl}" style="display:inline-block;padding:13px 28px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">Pantau di Dashboard Saya</a>
+        <a href="${loginUrl}" style="display:inline-block;padding:13px 28px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">${ctaLabel}</a>
         <div style="margin-top:12px;">
           <a href="${trackUrl}" style="font-size:12px;color:#5C7489;font-weight:600;text-decoration:underline;">Lacak langsung tanpa login</a>
         </div>
@@ -330,7 +398,13 @@ export async function sendOrderStatusUpdateEmail(
           htmlContent: html,
         }),
       });
-      if (!res.ok) return { success: false, error: `Brevo ${res.status}` };
+      if (!res.ok) {
+        const errMsg = `Brevo ${res.status}`;
+        await recordEmailLog({ type: 'STATUS_UPDATE', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'FAILED', error: errMsg });
+        return { success: false, error: errMsg };
+      }
+      const okJson = await res.json().catch(() => ({}));
+      await recordEmailLog({ type: 'STATUS_UPDATE', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
     }
 
@@ -347,10 +421,18 @@ export async function sendOrderStatusUpdateEmail(
         html,
       }),
     });
-    if (!res.ok) return { success: false, error: `Resend ${res.status}` };
+    if (!res.ok) {
+      const errMsg = `Resend ${res.status}`;
+      await recordEmailLog({ type: 'STATUS_UPDATE', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'resend', status: 'FAILED', error: errMsg });
+      return { success: false, error: errMsg };
+    }
+    const okJson = await res.json().catch(() => ({}));
+    await recordEmailLog({ type: 'STATUS_UPDATE', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'resend', status: 'SENT', messageId: okJson?.id });
     return { success: true };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Gagal mengirim email update status' };
+    const errMsg = err?.message || 'Gagal mengirim email update status';
+    await recordEmailLog({ type: 'STATUS_UPDATE', to: toEmail, subject, orderNumber: payload.orderNumber, provider: cfg.provider, status: 'FAILED', error: errMsg });
+    return { success: false, error: errMsg };
   }
 }
 
@@ -477,6 +559,274 @@ export async function sendNewOrderAdminAlertEmail(
           htmlContent: html,
         }),
       });
+      if (!res.ok) {
+        const errMsg = `Brevo ${res.status}`;
+        await recordEmailLog({ type: 'ADMIN_ALERT', to: recipients.join(', '), subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'FAILED', error: errMsg });
+        return { success: false, sentTo: [], error: errMsg };
+      }
+      const okJson = await res.json().catch(() => ({}));
+      await recordEmailLog({ type: 'ADMIN_ALERT', to: recipients.join(', '), subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
+      return { success: true, sentTo: recipients };
+    }
+
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
+        to: recipients,
+        subject,
+        html,
+      }),
+    });
+    if (!res.ok) {
+      const errMsg = `Resend ${res.status}`;
+      await recordEmailLog({ type: 'ADMIN_ALERT', to: recipients.join(', '), subject, orderNumber: payload.orderNumber, provider: 'resend', status: 'FAILED', error: errMsg });
+      return { success: false, sentTo: [], error: errMsg };
+    }
+    const okJson = await res.json().catch(() => ({}));
+    await recordEmailLog({ type: 'ADMIN_ALERT', to: recipients.join(', '), subject, orderNumber: payload.orderNumber, provider: 'resend', status: 'SENT', messageId: okJson?.id });
+    return { success: true, sentTo: recipients };
+  } catch (err: any) {
+    const errMsg = err?.message || 'Gagal kirim notifikasi admin';
+    await recordEmailLog({ type: 'ADMIN_ALERT', to: 'admin-team', subject: `Admin Alert #${payload.orderNumber}`, orderNumber: payload.orderNumber, provider: 'brevo', status: 'FAILED', error: errMsg });
+    return { success: false, sentTo: [], error: errMsg };
+  }
+}
+
+export interface DesignPreviewEmailPayload {
+  toEmail: string;
+  customerName: string;
+  orderNumber: string;
+  itemTitle: string;
+  designPreviewUrl: string;
+  designerNote?: string;
+  isRevisionUpdate?: boolean;
+}
+
+export async function sendDesignPreviewEmail(
+  payload: DesignPreviewEmailPayload
+): Promise<{ success: boolean; error?: string }> {
+  const toEmail = String(payload.toEmail || '').trim().toLowerCase();
+  if (
+    !toEmail ||
+    !toEmail.includes('@') ||
+    toEmail.endsWith('@whereisit.studio') ||
+    toEmail.endsWith('@manual.order')
+  ) {
+    return { success: false, error: 'Email penerima tidak valid' };
+  }
+
+  const cfg = await getEmailNotificationConfig();
+  if (!cfg.enabled || !cfg.apiKey) {
+    return { success: false, error: 'Email notifikasi belum diaktifkan' };
+  }
+
+  const approveUrl = `${SITE_URL}/account?approve=${encodeURIComponent(payload.orderNumber)}`;
+  const isRev = Boolean(payload.isRevisionUpdate);
+  const subject = isRev
+    ? `[Revisi Desain Siap] Approve Desain #${payload.orderNumber} — WhereIsIt Studio`
+    : `[Desain Siap Di-Approve] Cek Preview Desain #${payload.orderNumber} — WhereIsIt Studio`;
+
+  const resolvedImgUrl = payload.designPreviewUrl.startsWith('http')
+    ? payload.designPreviewUrl
+    : payload.designPreviewUrl.startsWith('/')
+    ? `${SITE_URL}${payload.designPreviewUrl}`
+    : '';
+
+  const previewImgBlock = resolvedImgUrl
+    ? `<div style="margin:18px 0;text-align:center;">
+         <img src="${resolvedImgUrl}" alt="Preview Desain #${payload.orderNumber}" style="max-width:100%;max-height:360px;border-radius:16px;border:1px solid #E5DFD4;object-fit:contain;background:#FAF8F5;" />
+       </div>`
+    : '';
+
+  const noteBlock = payload.designerNote
+    ? `<div style="margin-top:14px;padding:12px 16px;border-radius:14px;background:#FAF8F5;border:1px solid #ECE6DC;font-size:13px;color:#3E5161;">
+         <strong style="color:#14191F;">Catatan Desainer:</strong><br/>${payload.designerNote}
+       </div>`
+    : '';
+
+  const html = `
+  <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F8F6F1;padding:32px 16px;color:#14191F;">
+    <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;border:1px solid #ECE6DC;overflow:hidden;">
+      <div style="padding:28px 28px 20px;border-bottom:1px solid #F0EBE3;">
+        <div style="font-size:20px;font-weight:900;letter-spacing:-0.5px;">where<span style="color:#5C7489;">is</span>it.</div>
+        <div style="margin-top:14px;">
+          <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#FEF3C7;color:#92400E;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;">
+            ${isRev ? 'REVISI DESAIN SIAP DICEK' : 'MENUNGGU APPROVAL DESAIN'}
+          </span>
+        </div>
+        <h1 style="margin:12px 0 6px;font-size:20px;font-weight:800;color:#14191F;">
+          ${isRev ? 'Revisi Desain Keychain Kamu Sudah Jadi!' : 'Desain Keychain Strava Kamu Sudah Jadi!'}
+        </h1>
+        <p style="margin:0;font-size:13px;color:#556473;line-height:1.6;">
+          Halo <strong>${payload.customerName}</strong>, tim studio sudah menyelesaikan ${isRev ? 'revisi ' : ''}desain custom untuk pesanan <strong>#${payload.orderNumber}</strong> (${payload.itemTitle}).
+          Silakan login ke dashboard untuk mengecek preview desain, lalu klik <strong>Setujui Desain</strong> agar langsung masuk tahap cetak 3D — atau kirim catatan jika butuh revisi.
+        </p>
+        ${previewImgBlock}
+        ${noteBlock}
+      </div>
+
+      <div style="padding:24px 28px;text-align:center;">
+        <a href="${approveUrl}" style="display:inline-block;padding:14px 30px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">
+          Login &amp; Approve Desain Sekarang
+        </a>
+        <p style="margin:14px 0 0;font-size:11px;color:#7A8B99;line-height:1.5;">
+          Demi keamanan &amp; keakuratan data pesanan, silakan login menggunakan email <strong>${toEmail}</strong>.
+        </p>
+      </div>
+
+      <div style="padding:16px 28px;background:#FAF8F5;border-top:1px solid #F0EBE3;text-align:center;font-size:11px;color:#7A8B99;">
+        WhereIsIt Studio • Custom 3D Print • <a href="${SITE_URL}" style="color:#5C7489;text-decoration:none;">whereisitofc.store</a>
+      </div>
+    </div>
+  </div>`;
+
+  try {
+    if (cfg.provider === 'brevo') {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': cfg.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          to: [{ email: toEmail, name: payload.customerName || toEmail }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (!res.ok) return { success: false, error: `Brevo ${res.status}` };
+      return { success: true };
+    }
+
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
+        to: [toEmail],
+        subject,
+        html,
+      }),
+    });
+    if (!res.ok) return { success: false, error: `Resend ${res.status}` };
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Gagal mengirim email preview desain' };
+  }
+}
+
+export interface DesignFeedbackAdminAlertPayload {
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  itemTitle: string;
+  action: 'APPROVED' | 'REVISION_REQUESTED' | 'DELIVERED_CONFIRMED';
+  revisionNote?: string;
+}
+
+export async function sendDesignFeedbackAdminAlertEmail(
+  payload: DesignFeedbackAdminAlertPayload
+): Promise<{ success: boolean; sentTo: string[]; error?: string }> {
+  try {
+    const cfg = await getEmailNotificationConfig();
+    if (!cfg.enabled || !cfg.apiKey) {
+      return { success: false, sentTo: [], error: 'Email notifikasi belum diaktifkan' };
+    }
+
+    const teamConfig = await getAdminTeamConfig();
+    const recipients = Array.from(
+      new Set(
+        (teamConfig.members || [])
+          .filter((m) => m.active && m.email && m.email.includes('@'))
+          .map((m) => m.email.trim().toLowerCase())
+      )
+    );
+    if (recipients.length === 0) {
+      return { success: false, sentTo: [], error: 'Belum ada email admin aktif' };
+    }
+
+    const adminProdUrl = `${SITE_URL}/admin/production`;
+    let subject = '';
+    let badgeBg = '#DCFCE7';
+    let badgeColor = '#166534';
+    let badgeText = '';
+    let headline = '';
+    let detailHtml = '';
+
+    if (payload.action === 'APPROVED') {
+      subject = `✅ [DESAIN DISETUJUI] #${payload.orderNumber} — ${payload.customerName} (Siap Cetak 3D)`;
+      badgeBg = '#DCFCE7';
+      badgeColor = '#166534';
+      badgeText = 'DESAIN APPROVED — STATUS OTOMATIS: PRODUKSI';
+      headline = `Desain #${payload.orderNumber} Disetujui Pembeli`;
+      detailHtml = `<p style="margin:0;font-size:13px;color:#44505C;line-height:1.6;">
+        <strong>${payload.customerName}</strong> (${payload.customerEmail}) telah menyetujui preview desain untuk <strong>${payload.itemTitle}</strong>. Status pesanan otomatis dipindahkan ke <strong>Produksi (Cetak 3D)</strong>.
+      </p>`;
+    } else if (payload.action === 'REVISION_REQUESTED') {
+      subject = `✏️ [MINTA REVISI] #${payload.orderNumber} — ${payload.customerName}`;
+      badgeBg = '#FEF3C7';
+      badgeColor = '#92400E';
+      badgeText = 'PEMBELI MEMINTA REVISI DESAIN';
+      headline = `Revisi Desain Diminta untuk #${payload.orderNumber}`;
+      detailHtml = `<p style="margin:0 0 12px;font-size:13px;color:#44505C;line-height:1.6;">
+        <strong>${payload.customerName}</strong> (${payload.customerEmail}) meminta revisi pada desain <strong>${payload.itemTitle}</strong>:
+      </p>
+      <div style="padding:14px 16px;border-radius:14px;background:#FFFBEB;border:1px solid #FDE68A;font-size:13px;color:#78350F;line-height:1.6;">
+        <strong>Catatan Revisi Pembeli:</strong><br/>${payload.revisionNote || '-'}
+      </div>`;
+    } else {
+      subject = `📦 [PESANAN DITERIMA] #${payload.orderNumber} — ${payload.customerName}`;
+      badgeBg = '#EDF3F7';
+      badgeColor = '#3E5161';
+      badgeText = 'PESANAN DIKONFIRMASI DITERIMA PEMBELI';
+      headline = `Pesanan #${payload.orderNumber} Selesai`;
+      detailHtml = `<p style="margin:0;font-size:13px;color:#44505C;line-height:1.6;">
+        <strong>${payload.customerName}</strong> telah mengonfirmasi bahwa paket <strong>${payload.itemTitle}</strong> sudah diterima. Status otomatis diperbarui menjadi <strong>Selesai</strong>.
+      </p>`;
+    }
+
+    const html = `
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F8F6F1;padding:28px 16px;color:#14191F;">
+      <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;border:1px solid #ECE6DC;overflow:hidden;">
+        <div style="padding:24px 28px;border-bottom:1px solid #F0EBE3;">
+          <div style="font-size:18px;font-weight:900;letter-spacing:-0.5px;">where<span style="color:#5C7489;">is</span>it. <span style="font-size:11px;font-weight:700;color:#7A8B99;text-transform:uppercase;letter-spacing:1px;">Workshop Alert</span></div>
+          <div style="margin-top:12px;">
+            <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:${badgeBg};color:${badgeColor};font-size:11px;font-weight:800;">${badgeText}</span>
+          </div>
+          <h1 style="margin:12px 0 8px;font-size:19px;font-weight:800;color:#14191F;">${headline}</h1>
+          ${detailHtml}
+        </div>
+        <div style="padding:20px 28px;text-align:center;">
+          <a href="${adminProdUrl}" style="display:inline-block;padding:12px 26px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;">Buka Production Board</a>
+        </div>
+      </div>
+    </div>`;
+
+    if (cfg.provider === 'brevo') {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': cfg.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          to: recipients.map((email) => ({ email })),
+          subject,
+          htmlContent: html,
+        }),
+      });
       if (!res.ok) return { success: false, sentTo: [], error: `Brevo ${res.status}` };
       return { success: true, sentTo: recipients };
     }
@@ -497,6 +847,6 @@ export async function sendNewOrderAdminAlertEmail(
     if (!res.ok) return { success: false, sentTo: [], error: `Resend ${res.status}` };
     return { success: true, sentTo: recipients };
   } catch (err: any) {
-    return { success: false, sentTo: [], error: err?.message || 'Gagal kirim notifikasi admin' };
+    return { success: false, sentTo: [], error: err?.message || 'Gagal kirim alert admin' };
   }
 }

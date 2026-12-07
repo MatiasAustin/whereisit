@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import {
   EmailProvider,
+  getEmailLogs,
   getEmailNotificationConfig,
   saveEmailNotificationConfig,
   sendOrderConfirmationEmail,
@@ -21,10 +22,11 @@ export async function GET() {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
 
-  const [cfg, stravaOrders, storeOrders] = await Promise.all([
+  const [cfg, stravaOrders, storeOrders, logs] = await Promise.all([
     getEmailNotificationConfig(),
     getStravaOrders(),
     getOrders(),
+    getEmailLogs(),
   ]);
 
   const validEmail = (e?: string) =>
@@ -47,6 +49,7 @@ export async function GET() {
       fromName: cfg.fromName,
       fromEmail: cfg.fromEmail,
       eligibleOrdersCount: eligibleStrava.length + eligibleStore.length,
+      logs: logs.slice(0, 100),
     },
   });
 }
@@ -99,7 +102,8 @@ export async function POST(request: Request) {
           total: 130000,
           paymentStatus: 'LUNAS',
         },
-        { ...cfg, enabled: true }
+        { ...cfg, enabled: true },
+        'TEST'
       );
       if (!res.success) {
         return NextResponse.json({ success: false, error: res.error }, { status: 400 });

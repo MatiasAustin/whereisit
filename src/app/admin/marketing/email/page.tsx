@@ -13,8 +13,30 @@ import {
   Eye,
   EyeOff,
   Sparkles,
+  RefreshCw,
+  History,
 } from 'lucide-react';
 import { useToast } from '@/lib/toastContext';
+
+interface EmailLogView {
+  id: string;
+  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'TEST';
+  to: string;
+  subject: string;
+  orderNumber?: string;
+  provider: string;
+  status: 'SENT' | 'FAILED';
+  messageId?: string;
+  error?: string;
+  createdAt: string;
+}
+
+const LOG_TYPE_LABEL: Record<string, { text: string; cls: string }> = {
+  ORDER_CONFIRMATION: { text: 'Konfirmasi Order', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+  STATUS_UPDATE: { text: 'Update Status', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  ADMIN_ALERT: { text: 'Alert Admin', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
+  TEST: { text: 'Tes Email', cls: 'bg-[#FAF8F5] text-[#556473] border-[#DDD5C7]' },
+};
 
 export default function EmailPage() {
   const { showSuccess, showError } = useToast();
@@ -38,8 +60,11 @@ export default function EmailPage() {
   const [sendingTest, setSendingTest] = useState(false);
   const [sendingBulk, setSendingBulk] = useState(false);
   const [bulkResult, setBulkResult] = useState<string>('');
+  const [logs, setLogs] = useState<EmailLogView[]>([]);
+  const [refreshingLogs, setRefreshingLogs] = useState(false);
 
   const loadEmailConfig = async () => {
+    setRefreshingLogs(true);
     try {
       const res = await fetch('/api/admin/email-notifications', { cache: 'no-store' });
       const json = await res.json();
@@ -51,8 +76,11 @@ export default function EmailPage() {
         setFromName(json.data.fromName || 'WhereIsIt Studio');
         setFromEmail(json.data.fromEmail || 'whereisit26@gmail.com');
         setEligibleCount(Number(json.data.eligibleOrdersCount || 0));
+        setLogs(Array.isArray(json.data.logs) ? json.data.logs : []);
       }
-    } catch {}
+    } catch {} finally {
+      setRefreshingLogs(false);
+    }
   };
 
   useEffect(() => {
@@ -108,8 +136,10 @@ export default function EmailPage() {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || 'Gagal mengirim email tes');
       showSuccess(json.message);
+      await loadEmailConfig();
     } catch (err: any) {
       showError(err?.message || 'Gagal mengirim email tes');
+      await loadEmailConfig();
     } finally {
       setSendingTest(false);
     }
@@ -135,8 +165,10 @@ export default function EmailPage() {
       if (!res.ok || !json.success) throw new Error(json.error || 'Gagal mengirim email massal');
       setBulkResult(json.message);
       showSuccess(json.message);
+      await loadEmailConfig();
     } catch (err: any) {
       showError(err?.message || 'Gagal mengirim email ke pembeli sebelumnya');
+      await loadEmailConfig();
     } finally {
       setSendingBulk(false);
     }
@@ -335,6 +367,105 @@ export default function EmailPage() {
               </button>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Email Delivery Logs Card */}
+      <div className="bg-white rounded-3xl border border-[#ECE6DC] shadow-xs overflow-hidden">
+        <div className="p-4 sm:p-6 border-b border-[#ECE6DC] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <History className="w-4 h-4 text-[#5C7489]" />
+            <div>
+              <h3 className="text-sm font-black text-[#14191F]">
+                Log Pengiriman Email ({logs.length})
+              </h3>
+              <p className="text-[11px] text-[#7A8B99]">
+                Riwayat realtime setiap email yang dikirim sistem (termasuk Message ID dari Brevo/Resend &amp; alasan jika gagal).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={loadEmailConfig}
+            disabled={refreshingLogs}
+            className="px-3.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#EFE9DF] border border-[#DDD5C7] text-xs font-semibold text-[#14191F] inline-flex items-center gap-1.5 self-start sm:self-auto"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingLogs ? 'animate-spin' : ''}`} />
+            <span>Refresh Log</span>
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#FAF8F5] text-[#7A8B99] font-bold uppercase tracking-wider text-[10px] border-b border-[#ECE6DC]">
+              <tr>
+                <th className="px-5 py-3">Waktu</th>
+                <th className="px-4 py-3">Jenis</th>
+                <th className="px-4 py-3">Penerima</th>
+                <th className="px-4 py-3">Subject &amp; Order</th>
+                <th className="px-5 py-3 text-right">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F0EBE3]">
+              {logs.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-8 text-center text-[#7A8B99]">
+                    Belum ada log pengiriman email. Coba klik <strong>Kirim Tes</strong> di atas untuk melihat riwayat log.
+                  </td>
+                </tr>
+              ) : (
+                logs.map((log) => {
+                  const badge = LOG_TYPE_LABEL[log.type] || LOG_TYPE_LABEL.TEST;
+                  return (
+                    <tr key={log.id} className="hover:bg-[#FAF8F5]">
+                      <td className="px-5 py-3.5 text-[#7A8B99] whitespace-nowrap">
+                        {new Date(log.createdAt).toLocaleString('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badge.cls}`}>
+                          {badge.text}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 font-mono text-[11px] text-[#14191F] max-w-[200px] truncate" title={log.to}>
+                        {log.to}
+                      </td>
+                      <td className="px-4 py-3.5 max-w-[280px]">
+                        <div className="font-semibold text-[#14191F] truncate" title={log.subject}>
+                          {log.subject}
+                        </div>
+                        {log.messageId && (
+                          <div className="text-[10px] font-mono text-[#7A8B99] truncate">
+                            ID: {log.messageId}
+                          </div>
+                        )}
+                        {log.error && (
+                          <div className="text-[10px] text-red-600 truncate" title={log.error}>
+                            {log.error}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            log.status === 'SENT'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          {log.status === 'SENT' ? 'TERKIRIM' : 'GAGAL'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
