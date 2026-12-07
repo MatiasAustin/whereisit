@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { 
   getStravaOrders, 
+  getStravaOrderById,
   getOrders, 
   updateStravaOrderStatus, 
   createStravaOrder, 
@@ -11,6 +12,8 @@ import {
   batchImportStravaOrders 
 } from '@/lib/storage';
 import { generateOrderId } from '@/lib/mayar';
+import { sendDesignPreviewEmail } from '@/lib/orderEmail';
+import { pushCustomerNotification } from '@/lib/customerNotifications';
 import { cookies } from 'next/headers';
 import { StravaOrderStatus, StravaPreOrder } from '@/types';
 
@@ -206,6 +209,84 @@ export async function POST(request: Request) {
       }
       await deleteProductionBatch(id);
       return NextResponse.json({ success: true, message: 'Batch berhasil dihapus' });
+    }
+
+    // 4. Upload Design Preview & Notify Customer for Approval
+    if (action === 'upload_design_preview') {
+      const { id, designPreviewUrl, designPreviewNote = '', sendEmail = true } = body;
+      if (!id || !designPreviewUrl) {
+        return NextResponse.json(
+          { success: false, error: 'ID pesanan dan gambar preview desain wajib diisi' },
+          { status: 400 }
+        );
+      }
+
+      const currentOrder = await getStravaOrderById(id);
+      if (!currentOrder) {
+        return NextResponse.json({ success: false, error: 'Pesanan tidak ditemukan' }, { status: 404 });
+      }
+
+      const now = new Date().toISOString();
+      const isRevisionUpdate = currentOrder.production?.designApprovalStatus === 'REVISION_REQUESTED';
+
+      const result = await updateStravaOrderStatus(
+        currentOrder.id,
+        'Data Diterima — Menunggu Konfirmasi Desain',
+        {
+          production: {
+            ...(currentOrder.production || {}),
+            designPreviewUrl: String(designPreviewUrl).trim(),
+            designPreviewNote: String(designPreviewNote || '').trim(),
+            designUploadedAt: now,
+            designApprovalStatus: 'PENDING_APPROVAL',
+          },
+        },
+        true,
+        true // skip generic status email; we send dedicated design preview email below
+      );
+
+      if (!result.success) {
+        return NextResponse.json({ success: false, error: result.error }, { status: 400 });
+      }
+
+      const orderNumber = currentOrder.orderNumber || currentOrder.id;
+      const itemTitle = `Keychain Custom Strava — ${currentOrder.variationName}`;
+
+      // Push in-app notification
+      await pushCustomerNotification({
+        email: currentOrder.customer?.email,
+        phone: currentOrder.customer?.phone,
+        orderNumber,
+        status: 'Data Diterima — Menunggu Konfirmasi Desain',
+        customTitle: isRevisionUpdate
+          ? 'Revisi Desain Siap Di-Approve!'
+          : 'Preview Desain Kamu Sudah Jadi!',
+        customMessage: isRevisionUpdate
+          ? 'Tim desain sudah mengupload revisi desain terbaru. Cek preview sekarang untuk menyetujui dan mulai cetak 3D.'
+          : 'Tim studio sudah mengupload preview desain keychain kamu. Silakan cek & approve agar pesanan langsung masuk tahap produksi 3D.',
+      }).catch(() => {});
+
+      let emailResult: { success: boolean; error?: string } = { success: false, error: 'Not requested' };
+      if (sendEmail && currentOrder.customer?.email) {
+        emailResult = await sendDesignPreviewEmail({
+          toEmail: currentOrder.customer.email,
+          customerName: currentOrder.customer.fullName || 'Pelanggan WhereIsIt',
+          orderNumber,
+          itemTitle,
+          designPreviewUrl: String(designPreviewUrl).trim(),
+          designerNote: String(designPreviewNote || '').trim() || undefined,
+          isRevisionUpdate,
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: emailResult.success
+          ? 'Preview desain berhasil diupload & email approval terkirim ke customer!'
+          : 'Preview desain berhasil disimpan.' + (emailResult.error ? ` (Email: ${emailResult.error})` : ''),
+        emailSent: emailResult.success,
+        emailError: emailResult.error,
+      });
     }
 
     return NextResponse.json({ success: false, error: 'Aksi tidak dikenali' }, { status: 400 });

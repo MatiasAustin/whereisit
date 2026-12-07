@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { Upload, X, Sparkles, RefreshCw, Crop } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Upload, X, Sparkles, RefreshCw, Crop, ClipboardPaste } from 'lucide-react';
 import { compressImage, CompressionOptions, CompressionResult } from '@/lib/imageCompression';
 import ImageCropModal, { CropRatioPreset } from '@/components/ui/ImageCropModal';
 
@@ -16,6 +16,8 @@ interface ImageUploadWithCompressProps {
   disableCrop?: boolean;
   /** Open crop editor with the whole image visible (no cutting) – for logos & favicons */
   fitByDefault?: boolean;
+  /** Listen to Ctrl+V / Cmd+V globally while mounted (great for modals & single-uploader forms) */
+  enableGlobalPaste?: boolean;
   accept?: string;
   className?: string;
 }
@@ -40,10 +42,12 @@ export default function ImageUploadWithCompress({
   cropPreset,
   disableCrop = false,
   fitByDefault = false,
+  enableGlobalPaste = false,
   accept = 'image/png,image/jpeg,image/webp,image/svg+xml',
   className = '',
 }: ImageUploadWithCompressProps) {
   const [compressing, setCompressing] = useState(false);
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const [stats, setStats] = useState<{
     original: string;
     compressed: string;
@@ -174,6 +178,74 @@ export default function ImageUploadWithCompress({
     }
   };
 
+  const extractImageFromClipboardData = useCallback((clipboardData: DataTransfer | null): File | null => {
+    if (!clipboardData) return null;
+    const items = Array.from(clipboardData.items || []);
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const blob = item.getAsFile();
+        if (blob) {
+          const ext = item.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+          return new File([blob], `clipboard-${Date.now()}.${ext}`, { type: item.type });
+        }
+      }
+    }
+    const files = Array.from(clipboardData.files || []);
+    const imgFile = files.find((f) => f.type.startsWith('image/'));
+    return imgFile || null;
+  }, []);
+
+  const handleReactPaste = (e: React.ClipboardEvent) => {
+    const file = extractImageFromClipboardData(e.clipboardData);
+    if (file) {
+      e.preventDefault();
+      setPasteNotice(null);
+      handleSelectedFile(file);
+    }
+  };
+
+  const handlePasteFromClipboardButton = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setPasteNotice(null);
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.read) {
+      setPasteNotice('Browser belum mendukung tombol paste otomatis — cukup tekan Ctrl+V / Cmd+V langsung.');
+      return;
+    }
+    try {
+      const clipboardItems = await navigator.clipboard.read();
+      for (const item of clipboardItems) {
+        const imageType = item.types.find((t) => t.startsWith('image/'));
+        if (imageType) {
+          const blob = await item.getType(imageType);
+          const ext = imageType.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+          const file = new File([blob], `clipboard-${Date.now()}.${ext}`, { type: imageType });
+          handleSelectedFile(file);
+          return;
+        }
+      }
+      setPasteNotice('Tidak ada gambar di clipboard. Copy gambar/screenshot dulu (atau Copy as PNG dari Figma), lalu paste.');
+    } catch {
+      setPasteNotice('Izin clipboard ditolak browser. Cukup tekan Ctrl+V / Cmd+V langsung di halaman ini.');
+    }
+  };
+
+  const handleSelectedFileRef = useRef(handleSelectedFile);
+  handleSelectedFileRef.current = handleSelectedFile;
+
+  useEffect(() => {
+    if (!enableGlobalPaste) return;
+    const onWindowPaste = (e: ClipboardEvent) => {
+      const file = extractImageFromClipboardData(e.clipboardData);
+      if (file) {
+        e.preventDefault();
+        setPasteNotice(null);
+        handleSelectedFileRef.current(file);
+      }
+    };
+    window.addEventListener('paste', onWindowPaste);
+    return () => window.removeEventListener('paste', onWindowPaste);
+  }, [enableGlobalPaste, extractImageFromClipboardData]);
+
   const handleOpenRecrop = () => {
     if (!value) return;
     setPendingRawFile(null);
@@ -205,7 +277,7 @@ export default function ImageUploadWithCompress({
     !value!.startsWith('data:image/svg');
 
   return (
-    <div className={`space-y-2 ${className}`}>
+    <div className={`space-y-2 ${className}`} onPaste={handleReactPaste}>
       {label && <label className="block text-xs font-bold text-[#44505C]">{label}</label>}
 
       <input
@@ -247,6 +319,16 @@ export default function ImageUploadWithCompress({
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Ganti</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePasteFromClipboardButton}
+                className="text-[#5C7489] hover:text-[#14191F] font-semibold flex items-center gap-1 transition-colors"
+                title="Paste gambar dari clipboard (Ctrl+V)"
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" />
+                <span>Paste</span>
               </button>
 
               {canRecropCurrent && (
@@ -315,16 +397,32 @@ export default function ImageUploadWithCompress({
                 <Upload className="w-5 h-5" />
               </div>
               <p className="text-xs font-bold text-[#14191F]">
-                Klik atau seret gambar untuk upload
+                Klik, seret, atau tekan <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#DDD5C7] font-mono text-[10px]">Ctrl+V</kbd> untuk upload
               </p>
               <p className="text-[11px] text-[#7A8B99] mt-1">{helperText}</p>
-              <span className="mt-2.5 inline-flex items-center gap-1 text-[10px] text-[#5C7489] font-semibold bg-[#EDF3F7] px-2.5 py-0.5 rounded-full border border-[#D5E1E9]">
-                <Sparkles className="w-3 h-3" />
-                <span>Crop, Reposisi &amp; Auto-Compress Aktif</span>
-              </span>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={handlePasteFromClipboardButton}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#14191F] hover:text-white border border-[#DDD5C7] text-[11px] font-bold text-[#14191F] shadow-2xs transition-colors"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  <span>Paste dari Clipboard</span>
+                </button>
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#5C7489] font-semibold bg-[#EDF3F7] px-2.5 py-1 rounded-full border border-[#D5E1E9]">
+                  <Sparkles className="w-3 h-3" />
+                  <span>Auto-Compress Aktif</span>
+                </span>
+              </div>
             </>
           )}
         </div>
+      )}
+
+      {pasteNotice && (
+        <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+          {pasteNotice}
+        </p>
       )}
 
       {/* Interactive Crop & Reposition Modal */}

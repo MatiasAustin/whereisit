@@ -33,13 +33,35 @@ export default function CustomerLoginPage() {
   const [success, setSuccess] = useState('');
   const oauthHandledRef = useRef(false);
 
-  // If already logged in, redirect to /account
+  const getSafeNextPath = (): string | null => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const qNext = params.get('next') || sessionStorage.getItem('whereisit_login_next') || '';
+    if (qNext && qNext.startsWith('/') && !qNext.startsWith('//')) {
+      return qNext;
+    }
+    return null;
+  };
+
+  // Persist ?next=... so Google OAuth redirect keeps the destination
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qNext = params.get('next');
+    if (qNext && qNext.startsWith('/') && !qNext.startsWith('//')) {
+      sessionStorage.setItem('whereisit_login_next', qNext);
+    }
+  }, []);
+
+  // If already logged in, redirect to next or /account
   useEffect(() => {
     fetch('/api/account/session', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (d.authenticated && d.user) {
-          router.replace(d.user.isAdmin ? '/admin' : '/account');
+          const nextPath = getSafeNextPath();
+          if (nextPath) sessionStorage.removeItem('whereisit_login_next');
+          router.replace(d.user.isAdmin ? '/admin' : nextPath || '/account');
         }
       })
       .catch(() => {});
@@ -66,7 +88,9 @@ export default function CustomerLoginPage() {
           await supabase?.auth.signOut().catch(() => {});
           oauthHandledRef.current = false;
         } else {
-          router.replace(data.redirectTo || '/account');
+          const nextPath = getSafeNextPath();
+          if (nextPath) sessionStorage.removeItem('whereisit_login_next');
+          router.replace(data.user?.isAdmin ? '/admin' : nextPath || data.redirectTo || '/account');
         }
       } catch {
         setError('Terjadi kesalahan jaringan saat memverifikasi akun Google.');
@@ -143,7 +167,9 @@ export default function CustomerLoginPage() {
         setError(data.error || 'Gagal masuk.');
       } else {
         setSuccess('Berhasil masuk! Mengarahkan ke dashboard...');
-        router.replace(data.redirectTo || '/account');
+        const nextPath = getSafeNextPath();
+        if (nextPath) sessionStorage.removeItem('whereisit_login_next');
+        router.replace(data.user?.isAdmin ? '/admin' : nextPath || data.redirectTo || '/account');
       }
     } catch {
       setError('Gagal terhubung ke server.');

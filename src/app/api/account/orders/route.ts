@@ -6,12 +6,15 @@ import {
   verifyUserSessionToken,
 } from '@/lib/customerAuth';
 import {
+  createReview,
   getOrders,
   getStravaOrders,
   updateOrderStatus,
   updateStravaOrderStatus,
 } from '@/lib/storage';
 import { syncPendingOrdersWithMayar } from '@/lib/mayarSync';
+import { sendDesignFeedbackAdminAlertEmail } from '@/lib/orderEmail';
+import { pushCustomerNotification } from '@/lib/customerNotifications';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -83,6 +86,15 @@ export async function GET() {
             o.estimatedCompletionDate || o.production?.estimatedCompletionDate || '',
           stravaUrl: o.stravaData?.stravaUrl || '',
           keychainName: o.stravaData?.keychainName || o.customer?.fullName || '',
+          designPreviewUrl: o.production?.designPreviewUrl || '',
+          designPreviewNote: o.production?.designPreviewNote || '',
+          designUploadedAt: o.production?.designUploadedAt || '',
+          designApprovalStatus: o.production?.designApprovalStatus || 'NONE',
+          designApprovedAt: o.production?.designApprovedAt || '',
+          designRevisionNote: o.production?.designRevisionNote || '',
+          designRevisionHistory: o.production?.designRevisionHistory || [],
+          customerConfirmedDeliveryAt: o.production?.customerConfirmedDeliveryAt || '',
+          customerReviewedAt: o.production?.customerReviewedAt || '',
           createdAt: o.createdAt,
         };
       });
@@ -169,6 +181,7 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json();
+    const action = String(body.action || 'cancel').trim().toLowerCase();
     const orderId = String(body.orderId || '').trim();
     const orderType = String(body.orderType || '').toUpperCase();
     const reason = String(body.reason || '').trim() || 'Dibatalkan oleh pembeli';
@@ -200,6 +213,302 @@ export async function PATCH(request: Request) {
       }
       return false;
     };
+
+    const customerDisplayName = freshAccount?.name || payload.name || payload.email;
+
+    // ------------------------------------------------------------
+    // ACTION 1: APPROVE DESIGN -> AUTOMATICALLY MOVE TO 'Produksi'
+    // ------------------------------------------------------------
+    if (action === 'approve_design') {
+      const targetStrava = stravaOrders.find(
+        (o) => o.id === orderId || o.orderNumber === orderId
+      );
+      if (!targetStrava) {
+        return NextResponse.json({ success: false, error: 'Pesanan tidak ditemukan.' }, { status: 404 });
+      }
+      if (!matchesUser(targetStrava.customer?.email, targetStrava.customer?.phone)) {
+        return NextResponse.json({ success: false, error: 'Anda tidak memiliki akses ke pesanan ini.' }, { status: 403 });
+      }
+      if (!targetStrava.production?.designPreviewUrl) {
+        return NextResponse.json(
+          { success: false, error: 'Preview desain belum tersedia untuk disetujui.' },
+          { status: 400 }
+        );
+      }
+
+      const now = new Date().toISOString();
+      const result = await updateStravaOrderStatus(
+        targetStrava.id,
+        'Produksi',
+        {
+          production: {
+            ...(targetStrava.production || {}),
+            designApprovalStatus: 'APPROVED',
+            designApprovedAt: now,
+            confirmedAt: now,
+            startedAt: now,
+          },
+        },
+        true
+      );
+
+      if (!result.success) {
+        return NextResponse.json(
+          { success: false, error: result.error || 'Gagal menyetujui desain.' },
+          { status: 400 }
+        );
+      }
+
+      sendDesignFeedbackAdminAlertEmail({
+        orderNumber: targetStrava.orderNumber || targetStrava.id,
+        customerName: targetStrava.customer?.fullName || customerDisplayName,
+        customerEmail: userEmail,
+        itemTitle: `Keychain Custom Strava — ${targetStrava.variationName}`,
+        action: 'APPROVED',
+      }).catch(() => {});
+
+      return NextResponse.json({
+        success: true,
+        message: `Desain #${targetStrava.orderNumber || targetStrava.id} disetujui! Pesanan otomatis masuk tahap Produksi / Cetak 3D.`,
+      });
+    }
+
+    // ------------------------------------------------------------
+    // ACTION 2: REQUEST DESIGN REVISION WITH COMMENT
+    // ------------------------------------------------------------
+    if (action === 'request_revision') {
+      const revisionNote = String(body.revisionNote || '').trim();
+      if (!revisionNote) {
+        return NextResponse.json(
+          { success: false, error: 'Mohon tulis catatan revisi yang diinginkan.' },
+          { status: 400 }
+        );
+      }
+
+      const targetStrava = stravaOrders.find(
+        (o) => o.id === orderId || o.orderNumber === orderId
+      );
+      if (!targetStrava) {
+        return NextResponse.json({ success: false, error: 'Pesanan tidak ditemukan.' }, { status: 404 });
+      }
+      if (!matchesUser(targetStrava.customer?.email, targetStrava.customer?.phone)) {
+        return NextResponse.json({ success: false, error: 'Anda tidak memiliki akses ke pesanan ini.' }, { status: 403 });
+      }
+
+      const now = new Date().toISOString();
+      const prevHistory = Array.isArray(targetStrava.production?.designRevisionHistory)
+        ? targetStrava.production.designRevisionHistory
+        : [];
+      const nextHistory = [
+        ...prevHistory,
+        { note: revisionNote, requestedAt: now, by: customerDisplayName },
+      ];
+
+      const result = await updateStravaOrderStatus(
+        targetStrava.id,
+        'Data Diterima — Menunggu Konfirmasi Desain',
+        {
+          production: {
+            ...(targetStrava.production || {}),
+            designApprovalStatus: 'REVISION_REQUESTED',
+            designRevisionNote: revisionNote,
+            designRevisionHistory: nextHistory,
+          },
+        },
+        true,
+        true
+      );
+
+      if (!result.success) {
+        return NextResponse.json(
+          { success: false, error: result.error || 'Gagal mengirim permintaan revisi.' },
+          { status: 400 }
+        );
+      }
+
+      pushCustomerNotification({
+        email: targetStrava.customer?.email || userEmail,
+        phone: targetStrava.customer?.phone,
+        orderNumber: targetStrava.orderNumber || targetStrava.id,
+        status: 'Data Diterima — Menunggu Konfirmasi Desain',
+        customTitle: 'Permintaan Revisi Terkirim',
+        customMessage: `Catatan revisi kamu sudah diterima tim desain: "${revisionNote}". Kami akan segera mengirimkan preview terbaru.`,
+      }).catch(() => {});
+
+      sendDesignFeedbackAdminAlertEmail({
+        orderNumber: targetStrava.orderNumber || targetStrava.id,
+        customerName: targetStrava.customer?.fullName || customerDisplayName,
+        customerEmail: userEmail,
+        itemTitle: `Keychain Custom Strava — ${targetStrava.variationName}`,
+        action: 'REVISION_REQUESTED',
+        revisionNote,
+      }).catch(() => {});
+
+      return NextResponse.json({
+        success: true,
+        message: 'Catatan revisi berhasil dikirim ke tim desain WhereIsIt Studio!',
+      });
+    }
+
+    // ------------------------------------------------------------
+    // ACTION 3: CONFIRM DELIVERY -> STATUS BECOMES 'Selesai'
+    // ------------------------------------------------------------
+    if (action === 'confirm_delivery') {
+      const targetStrava = stravaOrders.find(
+        (o) => o.id === orderId || o.orderNumber === orderId
+      );
+      if (targetStrava && (orderType === 'PREORDER' || !orderType)) {
+        if (!matchesUser(targetStrava.customer?.email, targetStrava.customer?.phone)) {
+          return NextResponse.json({ success: false, error: 'Anda tidak memiliki akses ke pesanan ini.' }, { status: 403 });
+        }
+        if (!['Dikirim', 'Siap Kirim'].includes(targetStrava.status)) {
+          return NextResponse.json(
+            { success: false, error: 'Pesanan hanya bisa dikonfirmasi diterima saat status Dikirim.' },
+            { status: 400 }
+          );
+        }
+
+        const now = new Date().toISOString();
+        const result = await updateStravaOrderStatus(
+          targetStrava.id,
+          'Selesai',
+          {
+            production: {
+              ...(targetStrava.production || {}),
+              customerConfirmedDeliveryAt: now,
+              completedAt: now,
+            },
+          },
+          true
+        );
+
+        if (!result.success) {
+          return NextResponse.json({ success: false, error: result.error }, { status: 400 });
+        }
+
+        sendDesignFeedbackAdminAlertEmail({
+          orderNumber: targetStrava.orderNumber || targetStrava.id,
+          customerName: targetStrava.customer?.fullName || customerDisplayName,
+          customerEmail: userEmail,
+          itemTitle: `Keychain Custom Strava — ${targetStrava.variationName}`,
+          action: 'DELIVERED_CONFIRMED',
+        }).catch(() => {});
+
+        return NextResponse.json({
+          success: true,
+          message: 'Terima kasih! Pesanan dikonfirmasi diterima. Yuk beri rating & review kamu!',
+        });
+      }
+
+      const targetStore = storeOrders.find((o) => o.id === orderId || o.orderNumber === orderId);
+      if (targetStore) {
+        if (!matchesUser(targetStore.customer?.email, targetStore.customer?.phone)) {
+          return NextResponse.json({ success: false, error: 'Anda tidak memiliki akses ke pesanan ini.' }, { status: 403 });
+        }
+        await updateOrderStatus(targetStore.id, 'DELIVERED');
+        return NextResponse.json({
+          success: true,
+          message: 'Terima kasih! Pesanan dikonfirmasi diterima.',
+        });
+      }
+
+      return NextResponse.json({ success: false, error: 'Pesanan tidak ditemukan.' }, { status: 404 });
+    }
+
+    // ------------------------------------------------------------
+    // ACTION 4: SUBMIT VERIFIED REVIEW AFTER ORDER COMPLETED
+    // ------------------------------------------------------------
+    if (action === 'submit_review') {
+      const rating = Math.min(5, Math.max(1, Math.round(Number(body.rating || 5))));
+      const title = String(body.title || '').trim() || 'Keychain Strava Custom Keren!';
+      const content = String(body.content || '').trim();
+      if (!content) {
+        return NextResponse.json(
+          { success: false, error: 'Mohon tulis ulasan kamu terlebih dahulu.' },
+          { status: 400 }
+        );
+      }
+
+      const targetStrava = stravaOrders.find(
+        (o) => o.id === orderId || o.orderNumber === orderId
+      );
+      if (targetStrava && (orderType === 'PREORDER' || !orderType)) {
+        if (!matchesUser(targetStrava.customer?.email, targetStrava.customer?.phone)) {
+          return NextResponse.json({ success: false, error: 'Anda tidak memiliki akses ke pesanan ini.' }, { status: 403 });
+        }
+        if (targetStrava.status !== 'Selesai') {
+          return NextResponse.json(
+            { success: false, error: 'Konfirmasi pesanan diterima terlebih dahulu sebelum menulis review.' },
+            { status: 400 }
+          );
+        }
+        if (targetStrava.production?.customerReviewedAt) {
+          return NextResponse.json(
+            { success: false, error: 'Kamu sudah memberikan review untuk pesanan ini.' },
+            { status: 400 }
+          );
+        }
+
+        const review = await createReview({
+          productId: 'prod-strava-keychain',
+          productName: `Keychain Custom Data Strava (${targetStrava.variationName})`,
+          author: targetStrava.customer?.fullName || customerDisplayName,
+          email: userEmail,
+          rating,
+          title,
+          content,
+          verifiedPurchase: true,
+          status: 'APPROVED',
+        });
+
+        const now = new Date().toISOString();
+        await updateStravaOrderStatus(
+          targetStrava.id,
+          'Selesai',
+          {
+            production: {
+              ...(targetStrava.production || {}),
+              customerReviewedAt: now,
+              customerReviewId: review.id,
+            },
+          },
+          true,
+          true
+        );
+
+        return NextResponse.json({
+          success: true,
+          message: 'Terima kasih banyak! Review kamu berhasil dipublikasikan.',
+          review,
+        });
+      }
+
+      const targetStore = storeOrders.find((o) => o.id === orderId || o.orderNumber === orderId);
+      if (targetStore) {
+        if (!matchesUser(targetStore.customer?.email, targetStore.customer?.phone)) {
+          return NextResponse.json({ success: false, error: 'Anda tidak memiliki akses ke pesanan ini.' }, { status: 403 });
+        }
+        const firstItem = targetStore.items?.[0];
+        const review = await createReview({
+          productId: firstItem?.productId || 'prod-strava-keychain',
+          productName: firstItem?.productName || 'WhereIsIt Studio Product',
+          author: targetStore.customer?.fullName || customerDisplayName,
+          email: userEmail,
+          rating,
+          title,
+          content,
+          verifiedPurchase: true,
+          status: 'APPROVED',
+        });
+        return NextResponse.json({
+          success: true,
+          message: 'Terima kasih banyak! Review kamu berhasil dipublikasikan.',
+          review,
+        });
+      }
+
+      return NextResponse.json({ success: false, error: 'Pesanan tidak ditemukan.' }, { status: 404 });
+    }
 
     // Check Strava Pre-Order first
     if (orderType === 'PREORDER' || !orderType) {
