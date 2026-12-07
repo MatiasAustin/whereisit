@@ -113,3 +113,50 @@ export async function saveCustomerAccounts(accounts: CustomerAccount[]): Promise
   }
   return accounts;
 }
+
+export async function ensureCustomerAccountFromOrder(input: {
+  name?: string;
+  email?: string;
+  phone?: string;
+}): Promise<CustomerAccount | null> {
+  const email = String(input.email || '').trim().toLowerCase();
+  if (!email || !email.includes('@') || email.endsWith('@whereisit.studio') || email.endsWith('@manual.order')) {
+    return null;
+  }
+
+  try {
+    const accounts = await getCustomerAccounts();
+    const existingIdx = accounts.findIndex((a) => a.email.trim().toLowerCase() === email);
+    const cleanName = String(input.name || '').trim() || email.split('@')[0];
+    const cleanPhone = String(input.phone || '').trim();
+
+    if (existingIdx >= 0) {
+      const existing = accounts[existingIdx];
+      // Enrich phone or name if missing
+      if ((!existing.phone && cleanPhone) || (!existing.name && cleanName)) {
+        const updated: CustomerAccount = {
+          ...existing,
+          name: existing.name || cleanName,
+          phone: existing.phone || cleanPhone,
+        };
+        const next = accounts.map((a, i) => (i === existingIdx ? updated : a));
+        await saveCustomerAccounts(next);
+        return updated;
+      }
+      return existing;
+    }
+
+    const created: CustomerAccount = {
+      id: `usr-${crypto.randomBytes(5).toString('hex')}`,
+      name: cleanName,
+      email,
+      phone: cleanPhone,
+      authProvider: 'google',
+      createdAt: new Date().toISOString(),
+    };
+    await saveCustomerAccounts([...accounts, created]);
+    return created;
+  } catch {
+    return null;
+  }
+}

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { generateOrderId } from '@/lib/mayar';
 import { createPaymentCheckout, PAYMENT_GATEWAY_CATALOG } from '@/lib/paymentGateway';
 import { CLICKY_SHIPPING_RATES, ClickyShippingRegion, normalizeVariationId } from '@/lib/clicky';
+import { ensureCustomerAccountFromOrder } from '@/lib/customerAuth';
 import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
 import {
   createStravaOrder,
@@ -223,6 +224,12 @@ export async function POST(request: Request) {
         environment: paymentRes.environment,
       });
 
+      await ensureCustomerAccountFromOrder({
+        name: order.customer.fullName,
+        email: order.customer.email,
+        phone: order.customer.phone,
+      });
+
       return NextResponse.json({
         success: true,
         orderId: order.orderNumber,
@@ -378,6 +385,11 @@ export async function POST(request: Request) {
     };
 
     await createStravaOrder(newOrder);
+    await ensureCustomerAccountFromOrder({
+      name: newOrder.customer.fullName,
+      email: newOrder.customer.email,
+      phone: newOrder.customer.phone,
+    });
 
     const checkoutItems = [
       {
@@ -441,6 +453,11 @@ export async function POST(request: Request) {
       shippingRegion: validRegion,
     };
     await createStravaOrder(newOrder);
+    await ensureCustomerAccountFromOrder({
+      name: newOrder.customer.fullName,
+      email: newOrder.customer.email,
+      phone: newOrder.customer.phone,
+    });
 
     return NextResponse.json({
       success: true,

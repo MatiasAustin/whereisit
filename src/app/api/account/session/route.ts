@@ -200,7 +200,10 @@ export async function POST(request: Request) {
       }
 
       const accounts = await getCustomerAccounts();
-      if (accounts.some((a) => a.email.trim().toLowerCase() === email)) {
+      const existingIdx = accounts.findIndex((a) => a.email.trim().toLowerCase() === email);
+      const existingAcc = existingIdx >= 0 ? accounts[existingIdx] : null;
+
+      if (existingAcc && existingAcc.passwordHash) {
         return NextResponse.json(
           { success: false, error: 'Email ini sudah terdaftar. Silakan langsung masuk.' },
           { status: 409 }
@@ -208,17 +211,30 @@ export async function POST(request: Request) {
       }
 
       const now = new Date().toISOString();
-      const newAcc: CustomerAccount = {
-        id: `usr-${crypto.randomBytes(5).toString('hex')}`,
-        name,
-        email,
-        phone,
-        passwordHash: hashPassword(password),
-        authProvider: 'email',
-        createdAt: now,
-        lastLoginAt: now,
-      };
-      await saveCustomerAccounts([...accounts, newAcc]);
+      const newAcc: CustomerAccount = existingAcc
+        ? {
+            ...existingAcc,
+            name: name || existingAcc.name,
+            phone: phone || existingAcc.phone || '',
+            passwordHash: hashPassword(password),
+            lastLoginAt: now,
+          }
+        : {
+            id: `usr-${crypto.randomBytes(5).toString('hex')}`,
+            name,
+            email,
+            phone,
+            passwordHash: hashPassword(password),
+            authProvider: 'email',
+            createdAt: now,
+            lastLoginAt: now,
+          };
+
+      const nextList =
+        existingIdx >= 0
+          ? accounts.map((a, i) => (i === existingIdx ? newAcc : a))
+          : [...accounts, newAcc];
+      await saveCustomerAccounts(nextList);
 
       const adminMatch = teamConfig.members.find(
         (m) => m.email.trim().toLowerCase() === email && m.active
@@ -261,6 +277,16 @@ export async function POST(request: Request) {
     // 3a. Check Customer Accounts
     const accounts = await getCustomerAccounts();
     const custAcc = accounts.find((a) => a.email.trim().toLowerCase() === identifier);
+    if (custAcc && !custAcc.passwordHash) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Email kamu sudah otomatis terdaftar dari pesanan! Klik "Lanjutkan dengan Google" di atas, atau buka tab "Daftar Akun" untuk membuat password.',
+        },
+        { status: 401 }
+      );
+    }
     if (custAcc && verifyPasswordHash(password, custAcc.passwordHash)) {
       const adminMatch = teamConfig.members.find(
         (m) => m.email.trim().toLowerCase() === identifier && m.active

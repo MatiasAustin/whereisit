@@ -150,6 +150,17 @@ function PaymentSuccessContent() {
 
           {/* Actions */}
           <div className="space-y-3 pt-2">
+            <Link
+              href="/login"
+              className="w-full h-12 px-6 rounded-full bg-[#5C7489] hover:bg-[#14191F] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 shadow-sm"
+            >
+              <span>Cek Pesanan di Dashboard Saya</span>
+            </Link>
+
+            <p className="text-[11px] text-[#6C7E8E] leading-relaxed px-2">
+              Email yang kamu isi saat checkout sudah <strong>otomatis terdaftar</strong>. Cukup klik <strong>Masuk dengan Google</strong> di halaman Login pakai email tersebut untuk pantau status cetak &amp; nomor resi kapan saja.
+            </p>
+
             <a
               href={getWhatsAppAdminLink(undefined, waMessage)}
               target="_blank"
