@@ -139,7 +139,17 @@ export async function POST(request: Request) {
           channel: matchedTx.paymentMethod || 'MAYAR',
         });
       } else if (stravaOrder) {
-        await updateStravaOrderStatus(stravaOrder.id, 'Dibayar — Data Belum Lengkap', {
+        const hasFormData = Boolean(
+          stravaOrder.stravaData?.stravaUrl ||
+            (stravaOrder.customer?.notes && /strava/i.test(stravaOrder.customer.notes))
+        );
+        const nextPaidStatus = hasFormData
+          ? 'Data Diterima — Menunggu Konfirmasi Desain'
+          : 'Dibayar — Data Belum Lengkap';
+
+        await updateStravaOrderStatus(stravaOrder.id, nextPaidStatus, {
+          total: stravaOrder.total,
+          shippingFee: stravaOrder.shippingFee,
           paymentStatus: 'Lunas',
           paymentVerified: true,
           paymentVerifiedAt: new Date().toISOString(),

@@ -134,9 +134,10 @@ export async function syncPendingOrdersWithMayar(force = false): Promise<number>
       );
       if (matched) {
         usedTxIds.add(matched.id);
-        const nextStatus = so.stravaData?.stravaUrl
-          ? 'Data Diterima — Menunggu Konfirmasi Desain'
-          : 'Dibayar — Data Belum Lengkap';
+        const nextStatus =
+          so.stravaData?.stravaUrl || (so.customer?.notes && /strava/i.test(so.customer.notes))
+            ? 'Data Diterima — Menunggu Konfirmasi Desain'
+            : 'Dibayar — Data Belum Lengkap';
         await updateStravaOrderStatus(so.id, nextStatus, {
           total: so.total,
           shippingFee: so.shippingFee,
