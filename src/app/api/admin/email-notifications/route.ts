@@ -48,6 +48,8 @@ export async function GET() {
       apiKeyPreview: cfg.apiKey ? `${cfg.apiKey.slice(0, 6)}••••${cfg.apiKey.slice(-4)}` : '',
       fromName: cfg.fromName,
       fromEmail: cfg.fromEmail,
+      ccAdminOnAllEmails: Boolean(cfg.ccAdminOnAllEmails),
+      adminCcEmail: cfg.adminCcEmail || '',
       eligibleOrdersCount: eligibleStrava.length + eligibleStore.length,
       logs: logs.slice(0, 100),
     },
@@ -71,6 +73,8 @@ export async function POST(request: Request) {
         ...(body.apiKey ? { apiKey: String(body.apiKey).trim() } : {}),
         fromName: String(body.fromName || 'WhereIsIt Studio').trim(),
         fromEmail: String(body.fromEmail || 'whereisit26@gmail.com').trim(),
+        ccAdminOnAllEmails: Boolean(body.ccAdminOnAllEmails),
+        adminCcEmail: String(body.adminCcEmail || '').trim(),
       });
       return NextResponse.json({
         success: true,
@@ -81,6 +85,8 @@ export async function POST(request: Request) {
           hasApiKey: Boolean(saved.apiKey),
           fromName: saved.fromName,
           fromEmail: saved.fromEmail,
+          ccAdminOnAllEmails: Boolean(saved.ccAdminOnAllEmails),
+          adminCcEmail: saved.adminCcEmail || '',
         },
       });
     }

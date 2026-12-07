@@ -55,6 +55,8 @@ export default function EmailPage() {
   const [showKey, setShowKey] = useState(false);
   const [fromName, setFromName] = useState('WhereIsIt Studio');
   const [fromEmail, setFromEmail] = useState('whereisit26@gmail.com');
+  const [ccAdminOnAllEmails, setCcAdminOnAllEmails] = useState(false);
+  const [adminCcEmail, setAdminCcEmail] = useState('');
   const [eligibleCount, setEligibleCount] = useState(0);
 
   const [saving, setSaving] = useState(false);
@@ -77,6 +79,8 @@ export default function EmailPage() {
         setApiKeyPreview(json.data.apiKeyPreview || '');
         setFromName(json.data.fromName || 'WhereIsIt Studio');
         setFromEmail(json.data.fromEmail || 'whereisit26@gmail.com');
+        setCcAdminOnAllEmails(Boolean(json.data.ccAdminOnAllEmails));
+        setAdminCcEmail(json.data.adminCcEmail || '');
         setEligibleCount(Number(json.data.eligibleOrdersCount || 0));
         setLogs(Array.isArray(json.data.logs) ? json.data.logs : []);
       }
@@ -109,6 +113,8 @@ export default function EmailPage() {
           apiKey: apiKey.trim() || undefined,
           fromName,
           fromEmail,
+          ccAdminOnAllEmails,
+          adminCcEmail: adminCcEmail.trim(),
         }),
       });
       const json = await res.json();
@@ -299,6 +305,41 @@ export default function EmailPage() {
                 </button>
               </div>
             </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-[#ECE6DC] space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-bold text-[#14191F]">Kirim Salinan (BCC/CC) Semua Email ke Admin</p>
+                <p className="text-[11px] text-[#6C7E8E]">
+                  Setiap email ke customer (konfirmasi order, update status, preview desain, request edit) otomatis ikut terkirim salinannya ke email admin tanpa terlihat oleh customer.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCcAdminOnAllEmails((p) => !p)}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 transition-colors ${
+                  ccAdminOnAllEmails ? 'bg-emerald-600 text-white' : 'bg-[#E5DFD4] text-[#556473]'
+                }`}
+              >
+                {ccAdminOnAllEmails ? 'ON' : 'OFF'}
+              </button>
+            </div>
+
+            {ccAdminOnAllEmails && (
+              <div>
+                <label className="block text-[11px] font-semibold text-[#556473] mb-1">
+                  Email Admin Tujuan Salinan (Opsional — pisahkan koma jika lebih dari 1)
+                </label>
+                <input
+                  type="text"
+                  value={adminCcEmail}
+                  onChange={(e) => setAdminCcEmail(e.target.value)}
+                  placeholder="Kosongkan untuk otomatis kirim ke semua Admin Tim aktif"
+                  className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#DDD5C7] text-xs"
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

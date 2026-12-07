@@ -62,7 +62,42 @@ export interface EmailNotificationConfig {
   apiKey: string;
   fromName: string;
   fromEmail: string;
+  ccAdminOnAllEmails?: boolean;
+  adminCcEmail?: string;
   updatedAt: string;
+}
+
+async function getAdminCopyRecipients(
+  cfg: EmailNotificationConfig,
+  excludeEmail?: string
+): Promise<string[]> {
+  if (!cfg.ccAdminOnAllEmails) return [];
+  const excluded = String(excludeEmail || '').trim().toLowerCase();
+
+  // If admin specified custom CC email(s) (comma-separated supported), use those
+  if (cfg.adminCcEmail && cfg.adminCcEmail.trim()) {
+    return Array.from(
+      new Set(
+        cfg.adminCcEmail
+          .split(/[,;\s]+/)
+          .map((e) => e.trim().toLowerCase())
+          .filter((e) => e.includes('@') && e !== excluded)
+      )
+    );
+  }
+
+  // Otherwise use active Admin Team emails (fallback to fromEmail)
+  try {
+    const teamConfig = await getAdminTeamConfig();
+    const teamEmails = (teamConfig.members || [])
+      .filter((m) => m.active && m.email && m.email.includes('@'))
+      .map((m) => m.email.trim().toLowerCase())
+      .filter((e) => e !== excluded);
+    if (teamEmails.length > 0) return Array.from(new Set(teamEmails));
+  } catch {}
+
+  const fallback = String(cfg.fromEmail || '').trim().toLowerCase();
+  return fallback && fallback.includes('@') && fallback !== excluded ? [fallback] : [];
 }
 
 export interface OrderEmailPayload {
@@ -240,6 +275,7 @@ export async function sendOrderConfirmationEmail(
   }
 
   const { subject, html } = buildOrderEmailHtml(payload);
+  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
 
   try {
     if (cfg.provider === 'brevo') {
@@ -253,6 +289,7 @@ export async function sendOrderConfirmationEmail(
         body: JSON.stringify({
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
+          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
         }),
@@ -278,6 +315,7 @@ export async function sendOrderConfirmationEmail(
       body: JSON.stringify({
         from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
         to: [toEmail],
+        ...(adminBcc.length > 0 ? { bcc: adminBcc } : {}),
         subject,
         html,
       }),
@@ -382,6 +420,8 @@ export async function sendOrderStatusUpdateEmail(
     </div>
   </div>`;
 
+  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
+
   try {
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -394,6 +434,7 @@ export async function sendOrderStatusUpdateEmail(
         body: JSON.stringify({
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
+          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
         }),
@@ -417,6 +458,7 @@ export async function sendOrderStatusUpdateEmail(
       body: JSON.stringify({
         from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
         to: [toEmail],
+        ...(adminBcc.length > 0 ? { bcc: adminBcc } : {}),
         subject,
         html,
       }),
@@ -707,6 +749,8 @@ export async function sendOrderEditRequestEmail(
     </div>
   </div>`;
 
+  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
+
   try {
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -719,6 +763,7 @@ export async function sendOrderEditRequestEmail(
         body: JSON.stringify({
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
+          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
         }),
@@ -743,6 +788,7 @@ export async function sendOrderEditRequestEmail(
       body: JSON.stringify({
         from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
         to: [toEmail],
+        ...(adminBcc.length > 0 ? { bcc: adminBcc } : {}),
         subject,
         html,
       }),
@@ -851,6 +897,8 @@ export async function sendDesignPreviewEmail(
     </div>
   </div>`;
 
+  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
+
   try {
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -863,6 +911,7 @@ export async function sendDesignPreviewEmail(
         body: JSON.stringify({
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
+          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
         }),
@@ -906,6 +955,7 @@ export async function sendDesignPreviewEmail(
       body: JSON.stringify({
         from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
         to: [toEmail],
+        ...(adminBcc.length > 0 ? { bcc: adminBcc } : {}),
         subject,
         html,
       }),
