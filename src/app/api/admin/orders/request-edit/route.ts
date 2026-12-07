@@ -60,6 +60,8 @@ export async function POST(request: Request) {
       phone: order.customer?.phone,
       orderNumber: order.orderNumber || order.id,
       status: markDataIncomplete ? 'Dibayar — Data Belum Lengkap' : order.status,
+      customTitle: `Perlu Perbaikan Data: ${caseTitle}`,
+      customMessage: customNote || caseInstruction,
     }).catch(() => {});
 
     // Record note in admin notes & optionally set status to Dibayar — Data Belum Lengkap
@@ -80,7 +82,8 @@ export async function POST(request: Request) {
           internalAdminNotes: nextNotes,
         },
       },
-      true
+      true,
+      true // skipStatusEmail: jangan kirim email "Pembayaran Diterima!" dobel
     ).catch(() => {});
 
     return NextResponse.json({
