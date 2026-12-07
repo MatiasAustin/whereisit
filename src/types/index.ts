@@ -500,6 +500,9 @@ export interface StravaPreOrder {
       requestedAt: string;
       by?: string;
     }[];
+    designEmailSentAt?: string;
+    designEmailSentTo?: string;
+    designEmailSentCount?: number;
     // Delivery Confirmation & Review Flow
     customerConfirmedDeliveryAt?: string;
     customerReviewedAt?: string;

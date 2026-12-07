@@ -14,6 +14,8 @@ import {
   Clock,
   MessageSquareWarning,
   Image as ImageIcon,
+  MailCheck,
+  MailWarning,
 } from 'lucide-react';
 import { StravaPreOrder, ProductionBatch, StravaOrderStatus } from '@/types';
 import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
@@ -62,8 +64,11 @@ export function EditProductionCardModal({
   const [resiNumber, setResiNumber] = useState(order.production?.resiNumber || '');
   const [designPreviewUrl, setDesignPreviewUrl] = useState(order.production?.designPreviewUrl || '');
   const [designPreviewNote, setDesignPreviewNote] = useState(order.production?.designPreviewNote || '');
+  const [emailSentAt, setEmailSentAt] = useState(order.production?.designEmailSentAt || '');
+  const [emailSentTo, setEmailSentTo] = useState(order.production?.designEmailSentTo || '');
+  const [emailSentCount, setEmailSentCount] = useState(Number(order.production?.designEmailSentCount || 0));
   const [sendingDesign, setSendingDesign] = useState(false);
-  const [designBanner, setDesignBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [designBanner, setDesignBanner] = useState<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
@@ -95,10 +100,20 @@ export function EditProductionCardModal({
         setDesignBanner({ type: 'err', text: json.error || 'Gagal mengirim preview desain.' });
       } else {
         setStatus('Data Diterima — Menunggu Konfirmasi Desain');
-        setDesignBanner({
-          type: 'ok',
-          text: json.message || 'Preview desain berhasil diupload & email terkirim!',
-        });
+        if (json.emailSent) {
+          setEmailSentAt(json.designEmailSentAt || new Date().toISOString());
+          setEmailSentTo(json.designEmailSentTo || order.customer.email || '');
+          setEmailSentCount(Number(json.designEmailSentCount || emailSentCount + 1));
+          setDesignBanner({
+            type: 'ok',
+            text: json.message || 'Preview desain berhasil diupload & email terkirim!',
+          });
+        } else {
+          setDesignBanner({
+            type: 'warn',
+            text: json.message || 'Preview desain tersimpan, namun email belum terkirim.',
+          });
+        }
         onSaved();
       }
     } catch {
@@ -315,15 +330,62 @@ export function EditProductionCardModal({
               />
             </div>
 
+            {emailSentAt ? (
+              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-bold">
+                  <MailCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    Email Approval Terkirim{emailSentCount > 1 ? ` (${emailSentCount}x)` : ''}
+                    {emailSentTo ? ` ke ${emailSentTo}` : ''}
+                  </span>
+                </span>
+                <span className="font-mono text-[10px] text-emerald-700">
+                  {new Date(emailSentAt).toLocaleString('id-ID', {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              </div>
+            ) : order.production?.designPreviewUrl ? (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <MailWarning className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Preview tersimpan, tapi email approval belum terkirim.</span>
+                </span>
+                <a
+                  href="/admin/marketing/email"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-bold text-amber-800 underline hover:text-amber-950"
+                >
+                  Cek Pengaturan Email →
+                </a>
+              </div>
+            ) : null}
+
             {designBanner && (
               <div
-                className={`p-2.5 rounded-xl border text-[11px] font-semibold ${
+                className={`p-2.5 rounded-xl border text-[11px] font-semibold flex flex-wrap items-center justify-between gap-2 ${
                   designBanner.type === 'ok'
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : designBanner.type === 'warn'
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
                     : 'bg-red-50 border-red-200 text-red-700'
                 }`}
               >
-                {designBanner.text}
+                <span>{designBanner.text}</span>
+                {designBanner.type === 'warn' && (
+                  <a
+                    href="/admin/marketing/email"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline font-bold text-amber-800"
+                  >
+                    Aktifkan Email →
+                  </a>
+                )}
               </div>
             )}
 
@@ -331,7 +393,11 @@ export function EditProductionCardModal({
               type="button"
               onClick={handleSendDesignPreview}
               disabled={sendingDesign || !designPreviewUrl}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#5C7489] hover:bg-[#14191F] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 ${
+                emailSentAt && approvalStatus !== 'REVISION_REQUESTED'
+                  ? 'bg-white hover:bg-[#FAF8F5] text-[#3E5161] border border-[#C5D5E2]'
+                  : 'bg-[#5C7489] hover:bg-[#14191F] text-white'
+              }`}
             >
               <Send className="w-3.5 h-3.5" />
               <span>
@@ -339,6 +405,8 @@ export function EditProductionCardModal({
                   ? 'Mengirim Preview & Email...'
                   : approvalStatus === 'REVISION_REQUESTED'
                   ? 'Upload Revisi & Kirim Email Approval Ulang'
+                  : emailSentAt
+                  ? `Kirim Ulang Email Approval (Sudah Terkirim ${emailSentCount || 1}x)`
                   : 'Kirim Preview Desain & Email Approval ke Customer'}
               </span>
             </button>

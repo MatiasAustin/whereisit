@@ -267,6 +267,10 @@ export async function POST(request: Request) {
       }).catch(() => {});
 
       let emailResult: { success: boolean; error?: string } = { success: false, error: 'Not requested' };
+      let nextEmailSentAt = currentOrder.production?.designEmailSentAt;
+      let nextEmailSentTo = currentOrder.production?.designEmailSentTo;
+      let nextEmailSentCount = Number(currentOrder.production?.designEmailSentCount || 0);
+
       if (sendEmail && currentOrder.customer?.email) {
         emailResult = await sendDesignPreviewEmail({
           toEmail: currentOrder.customer.email,
@@ -277,6 +281,30 @@ export async function POST(request: Request) {
           designerNote: String(designPreviewNote || '').trim() || undefined,
           isRevisionUpdate,
         });
+
+        if (emailResult.success) {
+          nextEmailSentAt = now;
+          nextEmailSentTo = currentOrder.customer.email;
+          nextEmailSentCount += 1;
+          await updateStravaOrderStatus(
+            currentOrder.id,
+            'Data Diterima — Menunggu Konfirmasi Desain',
+            {
+              production: {
+                ...(currentOrder.production || {}),
+                designPreviewUrl: String(designPreviewUrl).trim(),
+                designPreviewNote: String(designPreviewNote || '').trim(),
+                designUploadedAt: now,
+                designApprovalStatus: 'PENDING_APPROVAL',
+                designEmailSentAt: nextEmailSentAt,
+                designEmailSentTo: nextEmailSentTo,
+                designEmailSentCount: nextEmailSentCount,
+              },
+            },
+            true,
+            true
+          ).catch(() => {});
+        }
       }
 
       return NextResponse.json({
@@ -286,6 +314,9 @@ export async function POST(request: Request) {
           : 'Preview desain berhasil disimpan.' + (emailResult.error ? ` (Email: ${emailResult.error})` : ''),
         emailSent: emailResult.success,
         emailError: emailResult.error,
+        designEmailSentAt: nextEmailSentAt || '',
+        designEmailSentTo: nextEmailSentTo || '',
+        designEmailSentCount: nextEmailSentCount,
       });
     }
 
