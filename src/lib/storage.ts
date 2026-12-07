@@ -2149,7 +2149,16 @@ export async function updateStravaOrderStatus(
   const now = new Date().toISOString();
   const qty = updates?.qty !== undefined ? Number(updates.qty) : (current.qty ?? 1);
   const unitPrice = updates?.unitPrice !== undefined ? Number(updates.unitPrice) : (updates?.price !== undefined ? Number(updates.price) : current.unitPrice ?? current.price);
-  const total = updates?.total !== undefined ? Number(updates.total) : (qty * unitPrice);
+  const shippingFee = updates?.shippingFee !== undefined ? Number(updates.shippingFee) : Number(current.shippingFee ?? 0);
+  const didPriceOrQtyChange =
+    (updates?.qty !== undefined && Number(updates.qty) !== Number(current.qty ?? 1)) ||
+    (updates?.unitPrice !== undefined && Number(updates.unitPrice) !== Number(current.unitPrice ?? current.price));
+  const total =
+    updates?.total !== undefined
+      ? Number(updates.total)
+      : didPriceOrQtyChange
+      ? qty * unitPrice + shippingFee
+      : Number(current.total || qty * unitPrice + shippingFee);
   const dpPaid = updates?.dpPaid !== undefined ? Number(updates.dpPaid) : (current.dpPaid ?? 0);
   const remainingBalance = updates?.remainingBalance !== undefined ? Number(updates.remainingBalance) : Math.max(0, total - dpPaid);
   const paymentStatus = updates?.paymentStatus || current.paymentStatus || 'Belum Bayar';

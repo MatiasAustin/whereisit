@@ -49,7 +49,21 @@ export async function syncPendingOrdersWithMayar(force = false): Promise<number>
     );
     if (paidTxs.length === 0) return 0;
 
+    // Seed usedTxIds with ALL Mayar transaction IDs already claimed by paid orders so 1 payment NEVER marks 2 orders as paid
     const usedTxIds = new Set<string>();
+    for (const o of orders) {
+      if (o.paymentStatus === 'PAID' || o.paymentStatus === 'VERIFIED') {
+        if (o.paymentDetails?.mayarTransactionId) usedTxIds.add(o.paymentDetails.mayarTransactionId);
+        if (o.paymentDetails?.transactionId) usedTxIds.add(o.paymentDetails.transactionId);
+      }
+    }
+    for (const so of stravaOrders) {
+      if (so.paymentVerified || so.paymentStatus === 'Lunas') {
+        if (so.paymentDetails?.mayarTransactionId) usedTxIds.add(so.paymentDetails.mayarTransactionId);
+        if (so.paymentDetails?.transactionId) usedTxIds.add(so.paymentDetails.transactionId);
+      }
+    }
+
     let updatedCount = 0;
 
     const matchTx = (
@@ -68,6 +82,10 @@ export async function syncPendingOrdersWithMayar(force = false): Promise<number>
         if (usedTxIds.has(tx.id)) return false;
         if (invoiceId && (tx.paymentLinkId === invoiceId || tx.id === invoiceId)) {
           return true;
+        }
+        // If both invoiceId and tx.paymentLinkId exist and differ, this payment belongs to a DIFFERENT invoice — never cross-match!
+        if (invoiceId && tx.paymentLinkId && tx.paymentLinkId !== invoiceId) {
+          return false;
         }
         const txCredit = Math.round(Number(tx.credit || 0));
         if (Math.abs(txCredit - targetTotal) > 1) return false;
@@ -115,7 +133,12 @@ export async function syncPendingOrdersWithMayar(force = false): Promise<number>
       );
       if (matched) {
         usedTxIds.add(matched.id);
-        await updateStravaOrderStatus(so.id, 'Dibayar — Data Belum Lengkap', {
+        const nextStatus = so.stravaData?.stravaUrl
+          ? 'Data Diterima — Menunggu Konfirmasi Desain'
+          : 'Dibayar — Data Belum Lengkap';
+        await updateStravaOrderStatus(so.id, nextStatus, {
+          total: so.total,
+          shippingFee: so.shippingFee,
           paymentStatus: 'Lunas',
           paymentVerified: true,
           paymentVerifiedAt: new Date().toISOString(),

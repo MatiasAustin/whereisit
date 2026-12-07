@@ -1353,8 +1353,9 @@ export default function OrdersPage() {
                     <th className="px-4 py-3.5">Pemesan</th>
                     <th className="px-4 py-3.5">Variasi</th>
                     <th className="px-2 py-3.5 text-center">Qty</th>
-                    <th className="px-3 py-3.5">Harga Satuan</th>
-                    <th className="px-3 py-3.5">Total</th>
+                    <th className="px-3 py-3.5">Harga Item</th>
+                    <th className="px-3 py-3.5">Ongkir</th>
+                    <th className="px-3 py-3.5">Total Bayar (Mayar)</th>
                     <th className="px-3 py-3.5">Dibayar / DP</th>
                     <th className="px-3 py-3.5">Sisa Bayar</th>
                     <th className="px-3 py-3.5">Status Pembayaran</th>
@@ -1392,8 +1393,9 @@ export default function OrdersPage() {
                       );
 
                       const orderQty = o.qty ?? o.paymentDetails?.qty ?? 1;
-                      const orderUnitPrice = o.unitPrice ?? o.price ?? 0;
-                      const orderTotal = Number(o.total ?? o.price ?? 0);
+                      const orderUnitPrice = Number(o.unitPrice ?? o.price ?? 0);
+                      const orderShipping = Number(o.shippingFee ?? 0);
+                      const orderTotal = Number(o.total ?? orderUnitPrice + orderShipping);
                       const rawPay = String(o.paymentStatus || (o.paymentVerified ? 'Lunas' : 'Belum Bayar')).trim();
                       const isCancelledRow = o.status === 'Batal' || rawPay === 'Batal';
                       const isLunasRow =
@@ -1475,14 +1477,34 @@ export default function OrdersPage() {
                             {orderQty}
                           </td>
 
-                          {/* 6. HARGA SATUAN */}
+                          {/* 6. HARGA ITEM */}
                           <td className="px-3 py-3.5 font-mono text-[11px] whitespace-nowrap">
                             {orderUnitPrice > 0 ? formatRupiah(orderUnitPrice) : '-'}
                           </td>
 
-                          {/* 7. TOTAL */}
-                          <td className="px-3 py-3.5 font-mono text-[11px] font-bold whitespace-nowrap text-[#14191F]">
-                            {orderTotal > 0 ? formatRupiah(orderTotal) : '-'}
+                          {/* 6b. ONGKIR */}
+                          <td className="px-3 py-3.5 font-mono text-[11px] whitespace-nowrap text-[#556473]">
+                            {orderShipping > 0 ? (
+                              <span>{formatRupiah(orderShipping)}</span>
+                            ) : (
+                              <span className="text-[10px] font-sans font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                                Gratis / Rp 0
+                              </span>
+                            )}
+                          </td>
+
+                          {/* 7. TOTAL BAYAR (MAYAR) */}
+                          <td className="px-3 py-3.5 whitespace-nowrap">
+                            <div className="font-mono text-[11px] font-black text-[#14191F]">
+                              {orderTotal > 0 ? formatRupiah(orderTotal) : '-'}
+                            </div>
+                            <div className="text-[10px] text-[#7A8B99]">
+                              {orderShipping > 0 && orderTotal >= orderUnitPrice * orderQty + orderShipping
+                                ? 'Termasuk ongkir'
+                                : orderShipping > 0 && orderTotal === orderUnitPrice * orderQty
+                                ? 'Item saja (ongkir gratis/voucher)'
+                                : 'Total ke Mayar'}
+                            </div>
                           </td>
 
                           {/* 8. DP */}
@@ -2105,12 +2127,24 @@ export default function OrdersPage() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-[#556473] mb-1">Total Harga (Rp)</label>
+                    <label className="block text-[11px] font-semibold text-[#556473] mb-1">Ongkir (Rp)</label>
                     <input
                       type="text"
                       readOnly
-                      value={formatRupiah(editQty * editUnitPrice)}
-                      className="w-full px-3 py-2 rounded-xl bg-[#ECE6DC]/40 border border-[#DDD5C7] text-xs font-mono font-bold text-[#14191F]"
+                      value={formatRupiah(Number(selectedStravaOrder.shippingFee || 0))}
+                      className="w-full px-3 py-2 rounded-xl bg-[#ECE6DC]/40 border border-[#DDD5C7] text-xs font-mono text-[#556473]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#556473] mb-1">Total Bayar ke Mayar (Rp)</label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={formatRupiah(
+                        Number(selectedStravaOrder.total || editQty * editUnitPrice + Number(selectedStravaOrder.shippingFee || 0))
+                      )}
+                      className="w-full px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-mono font-black text-emerald-900"
                     />
                   </div>
 
