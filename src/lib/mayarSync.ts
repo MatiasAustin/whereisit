@@ -136,7 +136,7 @@ export async function syncPendingOrdersWithMayar(force = false): Promise<number>
         usedTxIds.add(matched.id);
         const nextStatus =
           so.stravaData?.stravaUrl || (so.customer?.notes && /strava/i.test(so.customer.notes))
-            ? 'Data Diterima — Menunggu Konfirmasi Desain'
+            ? 'Proses Desain'
             : 'Dibayar — Data Belum Lengkap';
         await updateStravaOrderStatus(so.id, nextStatus, {
           total: so.total,

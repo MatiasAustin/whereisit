@@ -1,8 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, Save, AlertCircle, ExternalLink, MessageCircle, Copy, Check } from 'lucide-react';
+import {
+  X,
+  Save,
+  AlertCircle,
+  ExternalLink,
+  MessageCircle,
+  Copy,
+  Check,
+  Send,
+  CheckCircle2,
+  Clock,
+  MessageSquareWarning,
+  Image as ImageIcon,
+} from 'lucide-react';
 import { StravaPreOrder, ProductionBatch, StravaOrderStatus } from '@/types';
+import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
 
 interface EditProductionCardModalProps {
   order: StravaPreOrder | null;
@@ -15,6 +29,7 @@ interface EditProductionCardModalProps {
 const ALL_STATUSES: StravaOrderStatus[] = [
   'Menunggu Pembayaran',
   'Dibayar — Data Belum Lengkap',
+  'Proses Desain',
   'Data Diterima — Menunggu Konfirmasi Desain',
   'Desain Dikonfirmasi',
   'Produksi',
@@ -45,9 +60,53 @@ export function EditProductionCardModal({
   const [notes, setNotes] = useState(order.production?.internalAdminNotes || '');
   const [status, setStatus] = useState<StravaOrderStatus>(order.status);
   const [resiNumber, setResiNumber] = useState(order.production?.resiNumber || '');
+  const [designPreviewUrl, setDesignPreviewUrl] = useState(order.production?.designPreviewUrl || '');
+  const [designPreviewNote, setDesignPreviewNote] = useState(order.production?.designPreviewNote || '');
+  const [sendingDesign, setSendingDesign] = useState(false);
+  const [designBanner, setDesignBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const approvalStatus = order.production?.designApprovalStatus || 'NONE';
+  const revisionHistory = order.production?.designRevisionHistory || [];
+
+  const handleSendDesignPreview = async () => {
+    if (!designPreviewUrl.trim()) {
+      setDesignBanner({ type: 'err', text: 'Upload gambar preview desain terlebih dahulu.' });
+      return;
+    }
+    setSendingDesign(true);
+    setDesignBanner(null);
+    try {
+      const res = await fetch('/api/production', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'upload_design_preview',
+          id: order.id,
+          designPreviewUrl: designPreviewUrl.trim(),
+          designPreviewNote: designPreviewNote.trim(),
+          sendEmail: true,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setDesignBanner({ type: 'err', text: json.error || 'Gagal mengirim preview desain.' });
+      } else {
+        setStatus('Data Diterima — Menunggu Konfirmasi Desain');
+        setDesignBanner({
+          type: 'ok',
+          text: json.message || 'Preview desain berhasil diupload & email terkirim!',
+        });
+        onSaved();
+      }
+    } catch {
+      setDesignBanner({ type: 'err', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setSendingDesign(false);
+    }
+  };
 
   const handleCopyLink = () => {
     if (stravaUrl) {
@@ -167,6 +226,122 @@ export function EditProductionCardModal({
                 </option>
               ))}
             </select>
+          </div>
+
+          {/* Design Preview & Customer Approval Section */}
+          <div className="bg-[#FAF8F5] p-4 rounded-2xl border border-[#C5D5E2] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-[#5C7489]" />
+                <span className="text-[11px] font-black text-[#14191F] uppercase tracking-wider">
+                  Upload Preview Desain &amp; Approval Customer
+                </span>
+              </div>
+
+              {approvalStatus === 'APPROVED' && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>Disetujui Customer</span>
+                </span>
+              )}
+              {approvalStatus === 'PENDING_APPROVAL' && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                  <Clock className="w-3 h-3" />
+                  <span>Menunggu Approve</span>
+                </span>
+              )}
+              {approvalStatus === 'REVISION_REQUESTED' && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                  <MessageSquareWarning className="w-3 h-3" />
+                  <span>Revisi Diminta</span>
+                </span>
+              )}
+            </div>
+
+            {order.production?.designRevisionNote && approvalStatus === 'REVISION_REQUESTED' && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                  Catatan Revisi Terbaru dari Customer:
+                </p>
+                <p className="text-xs font-medium leading-relaxed">
+                  &ldquo;{order.production.designRevisionNote}&rdquo;
+                </p>
+              </div>
+            )}
+
+            {revisionHistory.length > 1 && (
+              <details className="text-[11px] text-[#556473]">
+                <summary className="cursor-pointer font-semibold text-[#5C7489] hover:underline">
+                  Lihat riwayat revisi ({revisionHistory.length})
+                </summary>
+                <div className="mt-1.5 space-y-1 pl-2 border-l-2 border-[#DDD5C7]">
+                  {revisionHistory.map((rev, idx) => (
+                    <div key={idx} className="text-[11px]">
+                      <span className="font-mono text-[10px] text-[#7A8B99]">
+                        {new Date(rev.requestedAt).toLocaleString('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                        :
+                      </span>{' '}
+                      <span>{rev.note}</span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+
+            <ImageUploadWithCompress
+              value={designPreviewUrl}
+              onChange={(url) => setDesignPreviewUrl(url)}
+              label="Gambar Preview Desain (2D / Render 3D)"
+              helperText="Upload atau langsung Ctrl+V (Copy as PNG dari Figma / screenshot). Customer akan menerima preview ini via email & dashboard."
+              disableCrop
+              enableGlobalPaste
+            />
+
+            <div>
+              <label className="block text-[10px] font-bold text-[#44505C] uppercase tracking-wider mb-1">
+                Catatan Desainer untuk Customer (Opsional)
+              </label>
+              <input
+                type="text"
+                value={designPreviewNote}
+                onChange={(e) => setDesignPreviewNote(e.target.value)}
+                placeholder="cth: Rute & pace sudah sesuai screenshot, mohon cek ejaan nama ya!"
+                className="w-full px-3 py-2 rounded-xl bg-white border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
+              />
+            </div>
+
+            {designBanner && (
+              <div
+                className={`p-2.5 rounded-xl border text-[11px] font-semibold ${
+                  designBanner.type === 'ok'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-red-50 border-red-200 text-red-700'
+                }`}
+              >
+                {designBanner.text}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleSendDesignPreview}
+              disabled={sendingDesign || !designPreviewUrl}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#5C7489] hover:bg-[#14191F] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>
+                {sendingDesign
+                  ? 'Mengirim Preview & Email...'
+                  : approvalStatus === 'REVISION_REQUESTED'
+                  ? 'Upload Revisi & Kirim Email Approval Ulang'
+                  : 'Kirim Preview Desain & Email Approval ke Customer'}
+              </span>
+            </button>
           </div>
 
           {/* Batch & Schedule */}

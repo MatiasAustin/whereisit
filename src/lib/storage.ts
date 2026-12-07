@@ -2139,7 +2139,8 @@ export async function updateStravaOrderStatus(
   id: string,
   status: StravaOrderStatus,
   updates?: Partial<StravaPreOrder>,
-  bypassGuards: boolean = false
+  bypassGuards: boolean = false,
+  skipStatusEmail: boolean = false
 ): Promise<{ success: boolean; error?: string }> {
   const current = await getStravaOrderById(id);
   if (!current) {
@@ -2295,7 +2296,7 @@ export async function updateStravaOrderStatus(
   }
 
   // Trigger in-app dashboard notification + status update email when production status changes
-  if (updated.status !== current.status && updated.status !== 'Menunggu Pembayaran' && updated.status !== 'Baru') {
+  if (!skipStatusEmail && updated.status !== current.status && updated.status !== 'Menunggu Pembayaran' && updated.status !== 'Baru') {
     const copy = getStatusCopy(updated.status, updated.trackingNumber, updated.shippingCourier);
     pushCustomerNotification({
       email: updated.customer?.email,
@@ -2591,6 +2592,7 @@ export async function getPublicProductionQueue(): Promise<{
 
   const activeStatuses: StravaOrderStatus[] = [
     'Dibayar — Data Belum Lengkap',
+    'Proses Desain',
     'Data Diterima — Menunggu Konfirmasi Desain',
     'Desain Dikonfirmasi',
     'Antri Produksi',
@@ -2653,12 +2655,13 @@ export async function getPublicProductionQueue(): Promise<{
     'Antri Produksi': 5,
     'Desain Dikonfirmasi': 6,
     'Data Diterima — Menunggu Konfirmasi Desain': 7,
-    'Dibayar — Data Belum Lengkap': 8,
-    'Menunggu Pembayaran': 9,
-    'Baru': 10,
-    'Dikirim': 11,
-    'Selesai': 12,
-    'Batal': 13,
+    'Proses Desain': 8,
+    'Dibayar — Data Belum Lengkap': 9,
+    'Menunggu Pembayaran': 10,
+    'Baru': 11,
+    'Dikirim': 12,
+    'Selesai': 13,
+    'Batal': 14,
   };
 
   type UnifiedQueueEntry = {

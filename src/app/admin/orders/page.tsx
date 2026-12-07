@@ -43,6 +43,7 @@ const STRAVA_STATUS_LIST: StravaOrderStatus[] = [
   'Baru',
   'Menunggu Pembayaran',
   'Dibayar — Data Belum Lengkap',
+  'Proses Desain',
   'Data Diterima — Menunggu Konfirmasi Desain',
   'Desain Dikonfirmasi',
   'Antri Produksi',

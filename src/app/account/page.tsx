@@ -26,6 +26,12 @@ import {
   Eye,
   EyeOff,
   Bell,
+  Star,
+  Sparkles,
+  MessageSquare,
+  Image as ImageIcon,
+  PackageCheck,
+  Send,
 } from 'lucide-react';
 
 interface AccountUser {
@@ -53,6 +59,15 @@ interface CustomerOrderItem {
   estimatedDate: string;
   stravaUrl: string;
   keychainName: string;
+  designPreviewUrl?: string;
+  designPreviewNote?: string;
+  designUploadedAt?: string;
+  designApprovalStatus?: 'NONE' | 'PENDING_APPROVAL' | 'APPROVED' | 'REVISION_REQUESTED';
+  designApprovedAt?: string;
+  designRevisionNote?: string;
+  designRevisionHistory?: { note: string; requestedAt: string; by?: string }[];
+  customerConfirmedDeliveryAt?: string;
+  customerReviewedAt?: string;
   createdAt: string;
 }
 
@@ -88,7 +103,7 @@ const PROGRESS_STEPS = [
 function getOrderStepIndex(orderStatus: string, paymentStatus: string): number {
   if (paymentStatus === 'BATAL' || orderStatus === 'Batal' || orderStatus === 'CANCELLED') return -1;
   if (paymentStatus === 'PENDING' || orderStatus === 'Menunggu Pembayaran' || orderStatus === 'Baru') return 0;
-  if (['Dibayar — Data Belum Lengkap', 'Data Diterima — Menunggu Konfirmasi Desain', 'Desain Dikonfirmasi', 'PROCESSING'].includes(orderStatus)) return 1;
+  if (['Dibayar — Data Belum Lengkap', 'Proses Desain', 'Data Diterima — Menunggu Konfirmasi Desain', 'Desain Dikonfirmasi', 'PROCESSING'].includes(orderStatus)) return 1;
   if (['Antri Produksi', 'Produksi', 'PRINTING'].includes(orderStatus)) return 2;
   if (['QC / Finishing', 'Packing', 'Siap Kirim'].includes(orderStatus)) return 3;
   if (['Dikirim', 'SHIPPED'].includes(orderStatus)) return 4;
@@ -128,6 +143,22 @@ export default function CustomerAccountDashboardPage() {
   const [cancelling, setCancelling] = useState(false);
   const [actionBanner, setActionBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  // Design Approval & Revision modal state
+  const [designModalOrder, setDesignModalOrder] = useState<CustomerOrderItem | null>(null);
+  const [showRevisionBox, setShowRevisionBox] = useState(false);
+  const [revisionComment, setRevisionComment] = useState('');
+  const [submittingDesignAction, setSubmittingDesignAction] = useState(false);
+
+  // Delivery confirmation loading state
+  const [confirmingDeliveryId, setConfirmingDeliveryId] = useState<string | null>(null);
+
+  // Review modal state
+  const [reviewTarget, setReviewTarget] = useState<CustomerOrderItem | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewContent, setReviewContent] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+
   const loadDashboard = async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
@@ -136,7 +167,11 @@ export default function CustomerAccountDashboardPage() {
       const sessRes = await fetch('/api/account/session', { cache: 'no-store' });
       const sessJson = await sessRes.json();
       if (!sessJson.authenticated || !sessJson.user) {
-        router.replace('/login');
+        const nextUrl =
+          typeof window !== 'undefined'
+            ? `${window.location.pathname}${window.location.search}`
+            : '/account';
+        router.replace(`/login?next=${encodeURIComponent(nextUrl)}`);
         return;
       }
 
@@ -150,8 +185,27 @@ export default function CustomerAccountDashboardPage() {
       ]);
       const ordJson = await ordRes.json();
       if (ordJson.success && ordJson.data) {
-        setOrders(ordJson.data.orders || []);
+        const loadedOrders: CustomerOrderItem[] = ordJson.data.orders || [];
+        setOrders(loadedOrders);
         setSummary(ordJson.data.summary || summary);
+
+        // Auto-open design approval modal if coming from email link ?approve=<orderNumber>
+        if (!silent && typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const approveParam = params.get('approve');
+          if (approveParam) {
+            const matched = loadedOrders.find(
+              (o) =>
+                o.orderNumber.toLowerCase() === approveParam.toLowerCase() ||
+                o.id.toLowerCase() === approveParam.toLowerCase()
+            );
+            if (matched && matched.designPreviewUrl) {
+              setDesignModalOrder(matched);
+              setShowRevisionBox(false);
+              setRevisionComment('');
+            }
+          }
+        }
       }
       const notifJson = await notifRes.json().catch(() => ({}));
       if (notifJson.success && notifJson.data) {
@@ -232,6 +286,154 @@ export default function CustomerAccountDashboardPage() {
       setActionBanner({ type: 'err', text: 'Gagal terhubung ke server.' });
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const handleApproveDesign = async () => {
+    if (!designModalOrder) return;
+    setSubmittingDesignAction(true);
+    setActionBanner(null);
+    try {
+      const res = await fetch('/api/account/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'approve_design',
+          orderId: designModalOrder.id,
+          orderType: designModalOrder.type,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setActionBanner({ type: 'err', text: json.error || 'Gagal menyetujui desain.' });
+      } else {
+        setActionBanner({
+          type: 'ok',
+          text: json.message || 'Desain disetujui! Pesanan otomatis masuk tahap Produksi / Cetak 3D.',
+        });
+        setDesignModalOrder(null);
+        await loadDashboard(true);
+      }
+    } catch {
+      setActionBanner({ type: 'err', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setSubmittingDesignAction(false);
+    }
+  };
+
+  const handleSubmitRevision = async () => {
+    if (!designModalOrder) return;
+    if (!revisionComment.trim()) {
+      setActionBanner({ type: 'err', text: 'Mohon tulis detail revisi yang diinginkan.' });
+      return;
+    }
+    setSubmittingDesignAction(true);
+    setActionBanner(null);
+    try {
+      const res = await fetch('/api/account/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'request_revision',
+          orderId: designModalOrder.id,
+          orderType: designModalOrder.type,
+          revisionNote: revisionComment.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setActionBanner({ type: 'err', text: json.error || 'Gagal mengirim permintaan revisi.' });
+      } else {
+        setActionBanner({
+          type: 'ok',
+          text: json.message || 'Catatan revisi berhasil dikirim ke tim desain!',
+        });
+        setDesignModalOrder(null);
+        setShowRevisionBox(false);
+        setRevisionComment('');
+        await loadDashboard(true);
+      }
+    } catch {
+      setActionBanner({ type: 'err', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setSubmittingDesignAction(false);
+    }
+  };
+
+  const handleConfirmDelivery = async (order: CustomerOrderItem) => {
+    setConfirmingDeliveryId(order.id);
+    setActionBanner(null);
+    try {
+      const res = await fetch('/api/account/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'confirm_delivery',
+          orderId: order.id,
+          orderType: order.type,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setActionBanner({ type: 'err', text: json.error || 'Gagal mengonfirmasi penerimaan pesanan.' });
+      } else {
+        setActionBanner({
+          type: 'ok',
+          text: json.message || 'Pesanan dikonfirmasi diterima! Yuk tulis review kamu.',
+        });
+        await loadDashboard(true);
+        // Automatically open review modal right after confirming delivery
+        setReviewTarget({ ...order, orderStatus: 'Selesai' });
+        setReviewRating(5);
+        setReviewTitle('');
+        setReviewContent('');
+      }
+    } catch {
+      setActionBanner({ type: 'err', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setConfirmingDeliveryId(null);
+    }
+  };
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    if (!reviewContent.trim()) {
+      setActionBanner({ type: 'err', text: 'Mohon tulis ulasan kamu terlebih dahulu.' });
+      return;
+    }
+    setSubmittingReview(true);
+    setActionBanner(null);
+    try {
+      const res = await fetch('/api/account/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'submit_review',
+          orderId: reviewTarget.id,
+          orderType: reviewTarget.type,
+          rating: reviewRating,
+          title: reviewTitle.trim() || 'Keychain Strava Custom Keren!',
+          content: reviewContent.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setActionBanner({ type: 'err', text: json.error || 'Gagal mengirim review.' });
+      } else {
+        setActionBanner({
+          type: 'ok',
+          text: json.message || 'Terima kasih banyak! Review kamu berhasil dipublikasikan.',
+        });
+        setReviewTarget(null);
+        setReviewTitle('');
+        setReviewContent('');
+        await loadDashboard(true);
+      }
+    } catch {
+      setActionBanner({ type: 'err', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setSubmittingReview(false);
     }
   };
 
@@ -642,6 +844,43 @@ export default function CustomerAccountDashboardPage() {
                               <span>Batalkan</span>
                             </button>
                           )}
+                          {(o.orderStatus === 'Dikirim' || o.orderStatus === 'SHIPPED') && (
+                            <button
+                              type="button"
+                              disabled={confirmingDeliveryId === o.id}
+                              onClick={() => handleConfirmDelivery(o)}
+                              className="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors disabled:opacity-50"
+                            >
+                              {confirmingDeliveryId === o.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <PackageCheck className="w-3.5 h-3.5" />
+                              )}
+                              <span>Pesanan Diterima</span>
+                            </button>
+                          )}
+                          {(o.orderStatus === 'Selesai' || o.orderStatus === 'DELIVERED') &&
+                            !o.customerReviewedAt && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReviewTarget(o);
+                                  setReviewRating(5);
+                                  setReviewTitle('');
+                                  setReviewContent('');
+                                }}
+                                className="px-4 py-2 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                              >
+                                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                <span>Tulis Review</span>
+                              </button>
+                            )}
+                          {o.customerReviewedAt && (
+                            <span className="px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold inline-flex items-center gap-1">
+                              <Star className="w-3 h-3 fill-emerald-600 text-emerald-600" />
+                              <span>Sudah Diulas</span>
+                            </span>
+                          )}
                           <Link
                             href={`/track?orderId=${encodeURIComponent(o.orderNumber)}`}
                             className="px-4 py-2 rounded-full bg-[#FAF8F5] hover:bg-[#14191F] hover:text-white border border-[#DDD5C7] text-xs font-semibold text-[#14191F] transition-colors"
@@ -651,6 +890,89 @@ export default function CustomerAccountDashboardPage() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Design Preview & Customer Approval Banner */}
+                    {o.designPreviewUrl && o.designApprovalStatus === 'PENDING_APPROVAL' && (
+                      <div className="p-4 rounded-2xl bg-[#EDF3F7] border border-[#C5D5E2] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={o.designPreviewUrl}
+                            alt={`Preview Desain #${o.orderNumber}`}
+                            className="w-14 h-14 rounded-xl object-cover border border-white shadow-xs bg-white shrink-0"
+                          />
+                          <div className="space-y-0.5">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-black text-[#14191F]">
+                              <Sparkles className="w-3.5 h-3.5 text-[#5C7489]" />
+                              <span>Preview Desain Siap Di-Approve!</span>
+                            </div>
+                            <p className="text-[11px] text-[#44505C]">
+                              Cek hasil desain kamu lalu klik Setujui agar langsung masuk proses cetak 3D, atau kirim catatan revisi.
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDesignModalOrder(o);
+                            setShowRevisionBox(false);
+                            setRevisionComment('');
+                          }}
+                          className="px-4 py-2.5 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                        >
+                          <ImageIcon className="w-3.5 h-3.5" />
+                          <span>Lihat &amp; Approve Desain</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {o.designApprovalStatus === 'REVISION_REQUESTED' && (
+                      <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                            <MessageSquare className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Revisi Desain Sedang Dikerjakan Studio</span>
+                          </div>
+                          {o.designRevisionNote && (
+                            <p className="text-[11px] text-amber-800">
+                              Catatan kamu: &ldquo;{o.designRevisionNote}&rdquo;
+                            </p>
+                          )}
+                        </div>
+                        {o.designPreviewUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDesignModalOrder(o);
+                              setShowRevisionBox(false);
+                              setRevisionComment('');
+                            }}
+                            className="px-3.5 py-1.5 rounded-full bg-white border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-100 shrink-0"
+                          >
+                            Lihat Preview
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {o.designPreviewUrl && o.designApprovalStatus === 'APPROVED' && (
+                      <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-[11px] text-emerald-900">
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Desain sudah kamu setujui &amp; masuk produksi.</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDesignModalOrder(o);
+                            setShowRevisionBox(false);
+                            setRevisionComment('');
+                          }}
+                          className="font-bold text-emerald-800 hover:underline shrink-0"
+                        >
+                          Lihat Desain
+                        </button>
+                      </div>
+                    )}
 
                     {/* Visual Order Progress Stepper */}
                     {(() => {
@@ -849,6 +1171,284 @@ export default function CustomerAccountDashboardPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Design Preview Approval & Revision Modal */}
+      {designModalOrder && designModalOrder.designPreviewUrl && (
+        <div
+          data-lenis-prevent
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs overflow-y-auto"
+        >
+          <div className="w-full max-w-xl bg-white rounded-3xl border border-[#E5DFD4] shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+            <div className="p-5 sm:p-6 border-b border-[#ECE6DC] bg-[#FAF8F5] flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs font-black text-[#14191F]">
+                    #{designModalOrder.orderNumber}
+                  </span>
+                  {designModalOrder.designApprovalStatus === 'APPROVED' && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                      Desain Disetujui
+                    </span>
+                  )}
+                  {designModalOrder.designApprovalStatus === 'PENDING_APPROVAL' && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                      Menunggu Approval Kamu
+                    </span>
+                  )}
+                  {designModalOrder.designApprovalStatus === 'REVISION_REQUESTED' && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
+                      Revisi Sedang Diproses
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-base font-black text-[#14191F] mt-1">
+                  Preview Desain Keychain Custom
+                </h3>
+                <p className="text-xs text-[#6C7E8E]">{designModalOrder.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDesignModalOrder(null)}
+                className="p-1.5 rounded-xl hover:bg-white text-[#7A8B99]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
+              <div className="rounded-2xl overflow-hidden border border-[#ECE6DC] bg-[#FAF8F5] flex items-center justify-center">
+                <a
+                  href={designModalOrder.designPreviewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="Klik untuk lihat ukuran penuh"
+                  className="block w-full"
+                >
+                  <img
+                    src={designModalOrder.designPreviewUrl}
+                    alt={`Preview Desain #${designModalOrder.orderNumber}`}
+                    className="w-full max-h-[380px] object-contain mx-auto"
+                  />
+                </a>
+              </div>
+              <p className="text-[11px] text-[#7A8B99] text-center">
+                Klik gambar di atas untuk memperbesar di tab baru.
+              </p>
+
+              {designModalOrder.designPreviewNote && (
+                <div className="p-3.5 rounded-2xl bg-[#EDF3F7]/70 border border-[#C5D5E2] text-xs text-[#14191F]">
+                  <span className="font-bold block text-[11px] text-[#3E5161] mb-0.5">
+                    Catatan Desainer Studio:
+                  </span>
+                  <p>{designModalOrder.designPreviewNote}</p>
+                </div>
+              )}
+
+              {designModalOrder.designRevisionHistory &&
+                designModalOrder.designRevisionHistory.length > 0 && (
+                  <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs space-y-1.5">
+                    <span className="font-bold text-[11px] text-amber-900 block">
+                      Riwayat Catatan Revisi Kamu:
+                    </span>
+                    {designModalOrder.designRevisionHistory.map((rev, i) => (
+                      <div key={i} className="text-[11px] text-amber-900">
+                        <span className="font-mono text-[10px] text-amber-700">
+                          {new Date(rev.requestedAt).toLocaleString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                          :
+                        </span>{' '}
+                        {rev.note}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+              {designModalOrder.designApprovalStatus !== 'APPROVED' && (
+                <div className="space-y-3 pt-2 border-t border-[#F0EBE3]">
+                  {!showRevisionBox ? (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={submittingDesignAction}
+                        onClick={handleApproveDesign}
+                        className="flex-1 py-3 px-5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-50"
+                      >
+                        {submittingDesignAction ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-4 h-4" />
+                        )}
+                        <span>Setujui Desain &amp; Lanjut Cetak 3D</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submittingDesignAction}
+                        onClick={() => setShowRevisionBox(true)}
+                        className="py-3 px-5 rounded-full bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Minta Revisi</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 bg-[#FAF8F5] p-4 rounded-2xl border border-[#ECE6DC]">
+                      <label className="block text-xs font-bold text-[#14191F]">
+                        Tulis Komentar / Detail Revisi Desain
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={revisionComment}
+                        onChange={(e) => setRevisionComment(e.target.value)}
+                        placeholder="Contoh: Tolong ejaan nama di bawah diganti jadi 'BUDI S.', dan jaraknya dibulatkan 10.5 km ya..."
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowRevisionBox(false)}
+                          className="px-4 py-2 rounded-full border border-[#DDD5C7] text-xs font-semibold text-[#556473] bg-white"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submittingDesignAction || !revisionComment.trim()}
+                          onClick={handleSubmitRevision}
+                          className="px-5 py-2 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                          {submittingDesignAction ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Send className="w-3.5 h-3.5" />
+                          )}
+                          <span>Kirim Permintaan Revisi</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Write Product Review Modal */}
+      {reviewTarget && (
+        <div
+          data-lenis-prevent
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+        >
+          <form
+            onSubmit={handleSubmitReview}
+            className="w-full max-w-md bg-white rounded-3xl p-6 border border-[#E5DFD4] shadow-2xl space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black text-[#14191F]">Tulis Review &amp; Rating</h3>
+                <p className="text-xs text-[#6C7E8E] mt-0.5">
+                  Pesanan <strong className="font-mono">#{reviewTarget.orderNumber}</strong> • {reviewTarget.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewTarget(null)}
+                className="p-1.5 rounded-xl hover:bg-[#FAF8F5] text-[#7A8B99]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-center py-2 bg-[#FAF8F5] rounded-2xl border border-[#ECE6DC]">
+              <p className="text-[11px] font-bold text-[#556473]">Bagaimana hasil Keychain Custom kamu?</p>
+              <div className="flex items-center justify-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    className="p-1 transition-transform hover:scale-110"
+                    aria-label={`Bintang ${star}`}
+                  >
+                    <Star
+                      className={`w-7 h-7 ${
+                        star <= reviewRating
+                          ? 'fill-amber-400 text-amber-400'
+                          : 'text-[#D6CEC2]'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] font-semibold text-[#5C7489]">
+                {reviewRating === 5
+                  ? 'Sangat Puas!'
+                  : reviewRating === 4
+                  ? 'Puas'
+                  : reviewRating === 3
+                  ? 'Cukup Baik'
+                  : reviewRating === 2
+                  ? 'Kurang Puas'
+                  : 'Perlu Perbaikan'}
+              </p>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-[#556473] mb-1">
+                  Judul Singkat (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={reviewTitle}
+                  onChange={(e) => setReviewTitle(e.target.value)}
+                  placeholder="cth: Detail rute 3D-nya rapi banget!"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] focus:outline-none focus:border-[#5C7489]"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#556473] mb-1">
+                  Ulasan Kamu *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={reviewContent}
+                  onChange={(e) => setReviewContent(e.target.value)}
+                  placeholder="Ceritakan pengalaman pesan, hasil cetak 3D, dan pengiriman..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] focus:outline-none focus:border-[#5C7489]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setReviewTarget(null)}
+                className="px-4 py-2 rounded-full border border-[#DDD5C7] text-xs font-semibold text-[#556473]"
+              >
+                Nanti Saja
+              </button>
+              <button
+                type="submit"
+                disabled={submittingReview || !reviewContent.trim()}
+                className="px-5 py-2 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {submittingReview ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                )}
+                <span>{submittingReview ? 'Mengirim...' : 'Kirim Review'}</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

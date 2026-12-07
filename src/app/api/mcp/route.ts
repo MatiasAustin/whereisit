@@ -176,6 +176,7 @@ const TOOLS = [
         status: {
           type: 'string',
           enum: [
+            'Proses Desain',
             'Data Diterima — Menunggu Konfirmasi Desain',
             'Desain Dikonfirmasi',
             'Antri Produksi',
@@ -299,7 +300,7 @@ export async function POST(request: Request) {
           if (filter === 'NEEDS_DESIGN')
             return (
               o.paymentStatus === 'Lunas' &&
-              ['Dibayar — Data Belum Lengkap', 'Data Diterima — Menunggu Konfirmasi Desain'].includes(
+              ['Dibayar — Data Belum Lengkap', 'Proses Desain', 'Data Diterima — Menunggu Konfirmasi Desain'].includes(
                 o.productionStatus
               )
             );

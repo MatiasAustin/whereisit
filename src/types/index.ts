@@ -300,6 +300,7 @@ export type StravaOrderStatus =
   | 'Baru'
   | 'Menunggu Pembayaran'
   | 'Dibayar — Data Belum Lengkap'
+  | 'Proses Desain'
   | 'Data Diterima — Menunggu Konfirmasi Desain'
   | 'Desain Dikonfirmasi'
   | 'Antri Produksi'
@@ -487,6 +488,22 @@ export interface StravaPreOrder {
     qty?: number;
     shippingDate?: string;
     shippedAt?: string;
+    // Design Preview & Customer Approval Flow
+    designPreviewUrl?: string;
+    designPreviewNote?: string;
+    designUploadedAt?: string;
+    designApprovalStatus?: 'NONE' | 'PENDING_APPROVAL' | 'APPROVED' | 'REVISION_REQUESTED';
+    designApprovedAt?: string;
+    designRevisionNote?: string;
+    designRevisionHistory?: {
+      note: string;
+      requestedAt: string;
+      by?: string;
+    }[];
+    // Delivery Confirmation & Review Flow
+    customerConfirmedDeliveryAt?: string;
+    customerReviewedAt?: string;
+    customerReviewId?: string;
   };
   isExample?: boolean;
   createdAt: string;

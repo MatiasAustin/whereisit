@@ -136,7 +136,7 @@ async function handleGatewayWebhook(
           (stravaOrder.customer?.notes && /strava/i.test(stravaOrder.customer.notes))
       );
       const nextPaidStatus = hasFormData
-        ? 'Data Diterima — Menunggu Konfirmasi Desain'
+        ? 'Proses Desain'
         : 'Dibayar — Data Belum Lengkap';
 
       const updateResult = await updateStravaOrderStatus(

@@ -152,7 +152,7 @@ export async function POST(request: Request) {
 
     const nextStatus =
       order.status === 'Dibayar — Data Belum Lengkap' || order.status === 'Baru'
-        ? 'Data Diterima — Menunggu Konfirmasi Desain'
+        ? 'Proses Desain'
         : order.status;
 
     const stamp = new Date().toLocaleString('id-ID');

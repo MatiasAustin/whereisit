@@ -144,7 +144,7 @@ export async function POST(request: Request) {
             (stravaOrder.customer?.notes && /strava/i.test(stravaOrder.customer.notes))
         );
         const nextPaidStatus = hasFormData
-          ? 'Data Diterima — Menunggu Konfirmasi Desain'
+          ? 'Proses Desain'
           : 'Dibayar — Data Belum Lengkap';
 
         await updateStravaOrderStatus(stravaOrder.id, nextPaidStatus, {

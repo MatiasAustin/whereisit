@@ -36,9 +36,13 @@ export function getStatusCopy(
       title: 'Pembayaran Diterima!',
       message: 'Pembayaran kamu sudah terverifikasi. Tim kami akan segera memproses data pesananmu.',
     },
+    'Proses Desain': {
+      title: 'Data Diterima — Dalam Proses Desain',
+      message: 'Pembayaran & data rute Strava kamu sudah diterima! Tim desain kami sedang membuatkan desain 2D keychain kamu.',
+    },
     'Data Diterima — Menunggu Konfirmasi Desain': {
-      title: 'Review Desain 3D Dimulai',
-      message: 'Data rute Strava kamu sudah diterima. Tim desain sedang menyiapkan preview 3D sebelum cetak.',
+      title: 'Desain Siap — Menunggu Konfirmasi Kamu',
+      message: 'Preview desain 2D keychain kamu sudah diupload! Silakan cek di Dashboard dan klik Konfirmasi agar segera masuk cetak 3D.',
     },
     'Desain Dikonfirmasi': {
       title: 'Desain 3D Siap Cetak',
@@ -148,6 +152,8 @@ export async function pushCustomerNotification(input: {
   status: string;
   trackingNumber?: string;
   courier?: string;
+  customTitle?: string;
+  customMessage?: string;
 }): Promise<CustomerNotification | null> {
   const email = String(input.email || '').trim().toLowerCase();
   const phone = normalizePhoneDigits(input.phone);
@@ -160,8 +166,8 @@ export async function pushCustomerNotification(input: {
     phone,
     orderNumber: input.orderNumber,
     status: input.status,
-    title: copy.title,
-    message: copy.message,
+    title: input.customTitle || copy.title,
+    message: input.customMessage || copy.message,
     trackingNumber: input.trackingNumber || '',
     courier: input.courier || '',
     read: false,

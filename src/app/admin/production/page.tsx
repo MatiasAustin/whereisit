@@ -96,7 +96,7 @@ const COLUMNS: ColumnConfig[] = [
 
 function getStageForOrder(order: StravaPreOrder): KanbanStageKey {
   const status = order.status;
-  if (['Dibayar — Data Belum Lengkap', 'Data Diterima — Menunggu Konfirmasi Desain'].includes(status)) {
+  if (['Dibayar — Data Belum Lengkap', 'Proses Desain', 'Data Diterima — Menunggu Konfirmasi Desain'].includes(status)) {
     return 'QUEUE';
   }
   if (status === 'Desain Dikonfirmasi') {
@@ -540,6 +540,23 @@ export default function ProductionPage() {
                                 Inv: {order.paymentDetails.invoiceId}
                               </p>
                             )}
+
+                            {order.production?.designApprovalStatus === 'PENDING_APPROVAL' && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                                <span>Menunggu Approve Desain</span>
+                              </div>
+                            )}
+                            {order.production?.designApprovalStatus === 'REVISION_REQUESTED' && (
+                              <div className="mt-1 p-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[10px]">
+                                <span className="font-bold text-amber-800 block">Revisi Diminta:</span>
+                                <span className="line-clamp-2">{order.production.designRevisionNote}</span>
+                              </div>
+                            )}
+                            {order.production?.designApprovalStatus === 'APPROVED' && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                <span>Desain Disetujui</span>
+                              </div>
+                            )}
                           </div>
 
                           {/* Machine & Schedule Badge */}
@@ -561,9 +578,17 @@ export default function ProductionPage() {
                             <button
                               type="button"
                               onClick={() => setEditingOrder(order)}
-                              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-[#5C7489] hover:bg-[#FAF8F5] transition-colors"
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                                col.key === 'QUEUE' && order.production?.designApprovalStatus !== 'APPROVED'
+                                  ? 'bg-[#EDF3F7] text-[#3E5161] hover:bg-[#5C7489] hover:text-white border border-[#C5D5E2]'
+                                  : 'text-[#5C7489] hover:bg-[#FAF8F5]'
+                              }`}
                             >
-                              Edit Detail
+                              {col.key === 'QUEUE' && order.production?.designApprovalStatus !== 'APPROVED'
+                                ? order.production?.designApprovalStatus === 'REVISION_REQUESTED'
+                                  ? 'Upload Revisi'
+                                  : 'Upload Desain'
+                                : 'Edit Detail'}
                             </button>
 
                             <div className="flex items-center gap-1">

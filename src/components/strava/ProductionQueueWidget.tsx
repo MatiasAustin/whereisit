@@ -33,8 +33,14 @@ const STATUS_BADGES: Record<StravaOrderStatus, { label: string; bg: string; text
     text: 'text-orange-800',
     border: 'border-orange-200',
   },
+  'Proses Desain': {
+    label: 'Proses Desain',
+    bg: 'bg-sky-50',
+    text: 'text-sky-800',
+    border: 'border-sky-200',
+  },
   'Data Diterima — Menunggu Konfirmasi Desain': {
-    label: 'Review Desain 3D',
+    label: 'Menunggu Konfirmasi Desain',
     bg: 'bg-blue-50',
     text: 'text-blue-800',
     border: 'border-blue-200',
