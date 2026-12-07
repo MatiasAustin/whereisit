@@ -48,31 +48,58 @@ const LOG_TYPE_LABEL: Record<string, { text: string; cls: string }> = {
   TEST: { text: 'Tes Email', cls: 'bg-[#FAF8F5] text-[#556473] border-[#DDD5C7]' },
 };
 
-const LATEST_SYSTEM_UPDATES = {
-  eventLogo: {
-    subject: 'Fitur Baru: Upload Logo Event & Approval Desain Online — WhereIsIt Studio',
-    headline: 'Sekarang Kamu Bisa Upload Logo Event di Keychain Strava Kamu!',
-    ctaLabel: 'Upload Logo Event Sekarang',
-    ctaMode: 'REVISE_LOGO' as const,
-    summaryText: [
+interface SystemUpdateItem {
+  id: string;
+  date: string;
+  title: string;
+  bullet: string;
+  defaultAudience?: 'MISSING_EVENT_LOGO' | 'ACTIVE_STRAVA' | 'ALL_BUYERS';
+  defaultCtaMode?: 'REVISE_LOGO' | 'ACCOUNT_DASHBOARD';
+  defaultCtaLabel?: string;
+}
+
+const SYSTEM_UPDATE_CATALOG: SystemUpdateItem[] = [
+  {
+    id: 'event_logo',
+    date: '7 Des 2026',
+    title: 'Upload Logo Event / Komunitas',
+    bullet:
       '• Upload Logo Event / Komunitas (Baru!): Kamu sekarang bisa menambahkan logo event marathon atau komunitas lari ke desain keychain kamu (gunakan PNG transparan / SVG atau JPG resolusi tinggi).',
-      '• Approval & Revisi Desain Online: Begitu desain 2D/3D selesai, kamu akan dapat email link untuk melihat preview desain, klik Setujui agar langsung masuk cetak 3D, atau tulis komentar revisi langsung di dashboard.',
-      '• Pantau Progres Real-Time & Konfirmasi Diterima: Lacak setiap tahap cetak 3D, nomor resi, hingga konfirmasi pesanan diterima dan beri ulasan langsung di /account.',
-    ].join('\n'),
+    defaultAudience: 'MISSING_EVENT_LOGO',
+    defaultCtaMode: 'REVISE_LOGO',
+    defaultCtaLabel: 'Upload Logo Event Sekarang',
   },
-  generalSystem: {
-    subject: 'Pembaruan Sistem Dashboard & Tracking Pesanan — WhereIsIt Studio',
-    headline: 'Pengalaman Pantau & Approve Pesanan Keychain Kini Makin Lengkap!',
-    ctaLabel: 'Buka Dashboard Pesanan Saya',
-    ctaMode: 'ACCOUNT_DASHBOARD' as const,
-    summaryText: [
-      '• Approval Desain 1-Klik: Cek preview desain langsung dari dashboard /account lalu klik Setujui Desain agar langsung masuk antrian cetak 3D, atau kirim catatan revisi.',
-      '• Upload Logo Event Custom: Kini tersedia opsi upload logo event/komunitas untuk melengkapi tampilan keychain Strava kamu.',
-      '• Notifikasi Status & Resi Otomatis: Setiap perubahan tahap produksi sampai paket dikirim langsung terkirim ke email & dashboard akun kamu.',
-      '• Konfirmasi Diterima & Review: Setelah paket sampai, klik Pesanan Diterima dan bagikan ulasan hasil cetak 3D kamu.',
-    ].join('\n'),
+  {
+    id: 'design_approval',
+    date: '7 Des 2026',
+    title: 'Approval & Revisi Desain Online',
+    bullet:
+      '• Approval & Revisi Desain Online: Begitu desain selesai, kamu akan dapat email preview desain untuk klik Setujui agar langsung masuk cetak 3D, atau tulis komentar revisi langsung di dashboard.',
+    defaultAudience: 'ACTIVE_STRAVA',
+    defaultCtaMode: 'ACCOUNT_DASHBOARD',
+    defaultCtaLabel: 'Buka Dashboard Pesanan Saya',
   },
-};
+  {
+    id: 'delivery_review',
+    date: '7 Des 2026',
+    title: 'Konfirmasi Pesanan Diterima & Review',
+    bullet:
+      '• Pantau Progres Real-Time, Resi & Review: Lacak setiap tahap cetak 3D, nomor resi otomatis, konfirmasi Pesanan Diterima, dan bagikan rating/ulasan langsung dari /account.',
+    defaultAudience: 'ALL_BUYERS',
+    defaultCtaMode: 'ACCOUNT_DASHBOARD',
+    defaultCtaLabel: 'Pantau Pesanan di Dashboard',
+  },
+  {
+    id: 'filament_3d_info',
+    date: '7 Des 2026',
+    title: 'Panduan Spesifikasi Cetak 3D Multi-Warna',
+    bullet:
+      '• Info Hasil Fisik 3D Print: Keychain dicetak 3D timbul memakai filament solid multi-warna (Base Card Hitam, Base Map 3D Abu-abu, Rute Orange/Biru kontras, Dot Start Hijau, Dot Finish Hitam–Putih).',
+    defaultAudience: 'ACTIVE_STRAVA',
+    defaultCtaMode: 'ACCOUNT_DASHBOARD',
+    defaultCtaLabel: 'Lihat Progres & Contoh Produk',
+  },
+];
 
 export default function EmailPage() {
   const { showSuccess, showError } = useToast();
@@ -96,12 +123,21 @@ export default function EmailPage() {
   const [missingLogoCount, setMissingLogoCount] = useState(0);
 
   // Feature Update Broadcast state
+  const [selectedUpdateIds, setSelectedUpdateIds] = useState<string[]>(['event_logo', 'design_approval']);
   const [fuAudience, setFuAudience] = useState<'MISSING_EVENT_LOGO' | 'ACTIVE_STRAVA' | 'ALL_BUYERS'>('MISSING_EVENT_LOGO');
   const [fuCtaMode, setFuCtaMode] = useState<'REVISE_LOGO' | 'ACCOUNT_DASHBOARD'>('REVISE_LOGO');
-  const [fuSubject, setFuSubject] = useState(LATEST_SYSTEM_UPDATES.eventLogo.subject);
-  const [fuHeadline, setFuHeadline] = useState(LATEST_SYSTEM_UPDATES.eventLogo.headline);
-  const [fuCtaLabel, setFuCtaLabel] = useState(LATEST_SYSTEM_UPDATES.eventLogo.ctaLabel);
-  const [fuSummaryText, setFuSummaryText] = useState(LATEST_SYSTEM_UPDATES.eventLogo.summaryText);
+  const [fuSubject, setFuSubject] = useState(
+    'Pembaruan Fitur Baru WhereIsIt Studio: Upload Logo Event & Approval Desain'
+  );
+  const [fuHeadline, setFuHeadline] = useState(
+    'Pembaruan Fitur Terbaru untuk Pesanan Keychain Strava Kamu!'
+  );
+  const [fuCtaLabel, setFuCtaLabel] = useState('Upload Logo Event Sekarang');
+  const [fuSummaryText, setFuSummaryText] = useState(
+    SYSTEM_UPDATE_CATALOG.filter((u) => ['event_logo', 'design_approval'].includes(u.id))
+      .map((u) => u.bullet)
+      .join('\n')
+  );
   const [sendingFeatureUpdate, setSendingFeatureUpdate] = useState(false);
   const [fuResult, setFuResult] = useState('');
 
@@ -230,15 +266,31 @@ export default function EmailPage() {
     }
   };
 
-  const handleGenerateLatestSummary = (preset: 'eventLogo' | 'generalSystem' = 'eventLogo') => {
-    const p = LATEST_SYSTEM_UPDATES[preset];
-    setFuSubject(p.subject);
-    setFuHeadline(p.headline);
-    setFuCtaLabel(p.ctaLabel);
-    setFuCtaMode(p.ctaMode);
-    setFuSummaryText(p.summaryText);
-    if (preset === 'eventLogo') setFuAudience('MISSING_EVENT_LOGO');
-    showSuccess('Ringkasan update sistem terbaru berhasil di-generate! Silakan cek atau edit sebelum kirim.');
+  const toggleUpdateSelection = (id: string) => {
+    setSelectedUpdateIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleGenerateSummaryFromSelected = () => {
+    const picked = SYSTEM_UPDATE_CATALOG.filter((u) => selectedUpdateIds.includes(u.id));
+    if (picked.length === 0) {
+      showError('Pilih minimal 1 pembaruan fitur yang ingin di-share terlebih dahulu.');
+      return;
+    }
+    const primary = picked[0];
+    const titlesJoined = picked.map((u) => u.title).slice(0, 2).join(' & ');
+    setFuSubject(`Pembaruan Fitur Baru: ${titlesJoined} — WhereIsIt Studio`);
+    setFuHeadline(
+      picked.length === 1
+        ? `Fitur Baru: ${primary.title}!`
+        : `Pembaruan Fitur Terbaru di WhereIsIt Studio!`
+    );
+    setFuSummaryText(picked.map((u) => u.bullet).join('\n'));
+    if (primary.defaultAudience) setFuAudience(primary.defaultAudience);
+    if (primary.defaultCtaMode) setFuCtaMode(primary.defaultCtaMode);
+    if (primary.defaultCtaLabel) setFuCtaLabel(primary.defaultCtaLabel);
+    showSuccess(`Ringkasan di-generate dari ${picked.length} update terpilih! Silakan cek atau edit sebelum kirim.`);
   };
 
   const handleSendFeatureUpdate = async (isTest = false) => {
@@ -544,19 +596,50 @@ export default function EmailPage() {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => handleGenerateLatestSummary('eventLogo')}
-              className="px-3.5 py-2 rounded-xl bg-[#EDF3F7] hover:bg-[#5C7489] hover:text-white text-[#3E5161] border border-[#C5D5E2] text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
+              onClick={handleGenerateSummaryFromSelected}
+              className="px-4 py-2 rounded-xl bg-[#EDF3F7] hover:bg-[#5C7489] hover:text-white text-[#3E5161] border border-[#C5D5E2] text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Generate Update Logo Event</span>
+              <span>Generate Ringkasan ({selectedUpdateIds.length} Dipilih)</span>
             </button>
-            <button
-              type="button"
-              onClick={() => handleGenerateLatestSummary('generalSystem')}
-              className="px-3.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#14191F] hover:text-white text-[#44505C] border border-[#DDD5C7] text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <span>Generate Update Umum</span>
-            </button>
+          </div>
+        </div>
+
+        {/* Selectable System Updates Picker */}
+        <div className="space-y-2">
+          <p className="text-[11px] font-bold text-[#44505C]">
+            Pilih Update Sistem yang Ingin Di-Share ke Pelanggan:
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {SYSTEM_UPDATE_CATALOG.map((u) => {
+              const checked = selectedUpdateIds.includes(u.id);
+              return (
+                <label
+                  key={u.id}
+                  className={`flex items-start gap-2.5 p-3 rounded-2xl border cursor-pointer transition-colors ${
+                    checked
+                      ? 'bg-[#EDF3F7]/70 border-[#5C7489]'
+                      : 'bg-[#FAF8F5] border-[#ECE6DC] hover:border-[#C5D5E2]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleUpdateSelection(u.id)}
+                    className="mt-0.5 rounded border-[#DDD5C7]"
+                  />
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-[#14191F]">{u.title}</span>
+                      <span className="text-[10px] font-mono text-[#7A8B99]">{u.date}</span>
+                    </div>
+                    <p className="text-[11px] text-[#556473] line-clamp-2">
+                      {u.bullet.replace(/^•\s*/, '')}
+                    </p>
+                  </div>
+                </label>
+              );
+            })}
           </div>
         </div>
 
