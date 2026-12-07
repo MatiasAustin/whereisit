@@ -20,7 +20,7 @@ import { useToast } from '@/lib/toastContext';
 
 interface EmailLogView {
   id: string;
-  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'TEST';
+  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'EDIT_REQUEST' | 'DESIGN_APPROVAL' | 'TEST';
   to: string;
   subject: string;
   orderNumber?: string;
@@ -36,6 +36,7 @@ const LOG_TYPE_LABEL: Record<string, { text: string; cls: string }> = {
   STATUS_UPDATE: { text: 'Update Status', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   ADMIN_ALERT: { text: 'Alert Admin', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
   EDIT_REQUEST: { text: 'Request Edit', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  DESIGN_APPROVAL: { text: 'Approval Desain', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   TEST: { text: 'Tes Email', cls: 'bg-[#FAF8F5] text-[#556473] border-[#DDD5C7]' },
 };
 

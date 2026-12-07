@@ -6,7 +6,7 @@ export type EmailProvider = 'brevo' | 'resend';
 
 export interface EmailLogEntry {
   id: string;
-  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'EDIT_REQUEST' | 'TEST';
+  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'EDIT_REQUEST' | 'DESIGN_APPROVAL' | 'TEST';
   to: string;
   subject: string;
   orderNumber?: string;
@@ -867,7 +867,33 @@ export async function sendDesignPreviewEmail(
           htmlContent: html,
         }),
       });
-      if (!res.ok) return { success: false, error: `Brevo ${res.status}` };
+      const resText = await res.text();
+      if (!res.ok) {
+        const errMsg = `Brevo ${res.status}: ${resText.slice(0, 160)}`;
+        await recordEmailLog({
+          type: 'DESIGN_APPROVAL',
+          to: toEmail,
+          subject,
+          orderNumber: payload.orderNumber,
+          provider: 'brevo',
+          status: 'FAILED',
+          error: errMsg,
+        });
+        return { success: false, error: errMsg };
+      }
+      let messageId: string | undefined;
+      try {
+        messageId = JSON.parse(resText)?.messageId;
+      } catch {}
+      await recordEmailLog({
+        type: 'DESIGN_APPROVAL',
+        to: toEmail,
+        subject,
+        orderNumber: payload.orderNumber,
+        provider: 'brevo',
+        status: 'SENT',
+        messageId,
+      });
       return { success: true };
     }
 
@@ -884,10 +910,46 @@ export async function sendDesignPreviewEmail(
         html,
       }),
     });
-    if (!res.ok) return { success: false, error: `Resend ${res.status}` };
+    const resText = await res.text();
+    if (!res.ok) {
+      const errMsg = `Resend ${res.status}: ${resText.slice(0, 160)}`;
+      await recordEmailLog({
+        type: 'DESIGN_APPROVAL',
+        to: toEmail,
+        subject,
+        orderNumber: payload.orderNumber,
+        provider: 'resend',
+        status: 'FAILED',
+        error: errMsg,
+      });
+      return { success: false, error: errMsg };
+    }
+    let messageId: string | undefined;
+    try {
+      messageId = JSON.parse(resText)?.id;
+    } catch {}
+    await recordEmailLog({
+      type: 'DESIGN_APPROVAL',
+      to: toEmail,
+      subject,
+      orderNumber: payload.orderNumber,
+      provider: 'resend',
+      status: 'SENT',
+      messageId,
+    });
     return { success: true };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Gagal mengirim email preview desain' };
+    const errMsg = err?.message || 'Gagal mengirim email preview desain';
+    await recordEmailLog({
+      type: 'DESIGN_APPROVAL',
+      to: toEmail,
+      subject,
+      orderNumber: payload.orderNumber,
+      provider: cfg.provider,
+      status: 'FAILED',
+      error: errMsg,
+    });
+    return { success: false, error: errMsg };
   }
 }
 
