@@ -1,4 +1,5 @@
 import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
+import { getAdminTeamConfig } from '@/lib/adminTeam';
 
 export type EmailProvider = 'brevo' | 'resend';
 
@@ -350,5 +351,152 @@ export async function sendOrderStatusUpdateEmail(
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Gagal mengirim email update status' };
+  }
+}
+
+export interface AdminOrderAlertPayload {
+  orderNumber: string;
+  orderType: 'PREORDER' | 'STORE';
+  eventType: 'NEW_ORDER' | 'PAYMENT_CONFIRMED';
+  customerName: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  city?: string;
+  itemTitle: string;
+  itemPrice: number;
+  shippingFee: number;
+  total: number;
+  stravaUrl?: string;
+  notes?: string;
+}
+
+export async function sendNewOrderAdminAlertEmail(
+  payload: AdminOrderAlertPayload
+): Promise<{ success: boolean; sentTo: string[]; error?: string }> {
+  try {
+    const cfg = await getEmailNotificationConfig();
+    if (!cfg.enabled || !cfg.apiKey) {
+      return { success: false, sentTo: [], error: 'Email notifikasi belum diaktifkan' };
+    }
+
+    const teamConfig = await getAdminTeamConfig();
+    const recipients = Array.from(
+      new Set(
+        (teamConfig.members || [])
+          .filter((m) => m.active && m.email && m.email.includes('@'))
+          .map((m) => m.email.trim().toLowerCase())
+      )
+    );
+
+    if (recipients.length === 0) {
+      return { success: false, sentTo: [], error: 'Belum ada email admin aktif terdaftar' };
+    }
+
+    const isPaid = payload.eventType === 'PAYMENT_CONFIRMED';
+    const subject = isPaid
+      ? `💰 [LUNAS] Pesanan #${payload.orderNumber} — ${payload.customerName} (${formatIdr(payload.total)})`
+      : `🛒 [Order Baru] #${payload.orderNumber} — ${payload.customerName} (${formatIdr(payload.total)})`;
+
+    const badgeBg = isPaid ? '#DCFCE7' : '#FEF3C7';
+    const badgeColor = isPaid ? '#166534' : '#92400E';
+    const badgeText = isPaid ? 'PEMBAYARAN LUNAS — SIAP PROSES' : 'CHECKOUT BARU — MENUNGGU BAYAR';
+
+    const waDigits = String(payload.customerPhone || '').replace(/\D/g, '');
+    const waFormatted = waDigits
+      ? waDigits.startsWith('0')
+        ? '62' + waDigits.slice(1)
+        : waDigits.startsWith('62')
+        ? waDigits
+        : '62' + waDigits
+      : '';
+    const waLink = waFormatted ? `https://wa.me/${waFormatted}` : '';
+
+    const adminOrdersUrl = `${SITE_URL}/admin/orders`;
+
+    const html = `
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F8F6F1;padding:28px 16px;color:#14191F;">
+      <div style="max-width:580px;margin:0 auto;background:#FFFFFF;border-radius:24px;border:1px solid #ECE6DC;overflow:hidden;">
+        <div style="padding:24px 28px 18px;border-bottom:1px solid #F0EBE3;">
+          <div style="font-size:18px;font-weight:900;letter-spacing:-0.5px;">where<span style="color:#5C7489;">is</span>it. <span style="font-size:11px;font-weight:700;color:#7A8B99;text-transform:uppercase;letter-spacing:1px;">Admin Alert</span></div>
+          <div style="margin-top:12px;">
+            <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:${badgeBg};color:${badgeColor};font-size:11px;font-weight:800;">${badgeText}</span>
+          </div>
+          <h1 style="margin:10px 0 4px;font-size:19px;font-weight:800;color:#14191F;">Pesanan #${payload.orderNumber}</h1>
+          <p style="margin:0;font-size:13px;color:#556473;">
+            ${payload.orderType === 'PREORDER' ? 'Pre-Order 3D Keychain Strava' : 'Pesanan Toko Reguler'} dari <strong>${payload.customerName}</strong>
+          </p>
+        </div>
+
+        <div style="padding:20px 28px;background:#FAF8F5;border-bottom:1px solid #F0EBE3;">
+          <table style="width:100%;border-collapse:collapse;font-size:13px;">
+            <tr>
+              <td style="padding:5px 0;color:#6C7E8E;">Pembeli</td>
+              <td style="padding:5px 0;text-align:right;font-weight:700;">${payload.customerName}</td>
+            </tr>
+            ${payload.customerPhone ? `<tr><td style="padding:5px 0;color:#6C7E8E;">WhatsApp</td><td style="padding:5px 0;text-align:right;font-family:monospace;">${waLink ? `<a href="${waLink}" style="color:#059669;font-weight:700;text-decoration:none;">${payload.customerPhone} (Chat WA)</a>` : payload.customerPhone}</td></tr>` : ''}
+            ${payload.customerEmail ? `<tr><td style="padding:5px 0;color:#6C7E8E;">Email</td><td style="padding:5px 0;text-align:right;">${payload.customerEmail}</td></tr>` : ''}
+            ${payload.city ? `<tr><td style="padding:5px 0;color:#6C7E8E;">Kota Tujuan</td><td style="padding:5px 0;text-align:right;">${payload.city}</td></tr>` : ''}
+            <tr>
+              <td style="padding:5px 0;color:#6C7E8E;">Produk / Varian</td>
+              <td style="padding:5px 0;text-align:right;font-weight:700;">${payload.itemTitle}</td>
+            </tr>
+            <tr>
+              <td style="padding:5px 0;color:#6C7E8E;">Harga Item</td>
+              <td style="padding:5px 0;text-align:right;font-family:monospace;">${formatIdr(payload.itemPrice)}</td>
+            </tr>
+            <tr>
+              <td style="padding:5px 0;color:#6C7E8E;">Ongkos Kirim</td>
+              <td style="padding:5px 0;text-align:right;font-family:monospace;">${payload.shippingFee > 0 ? formatIdr(payload.shippingFee) : 'Gratis (Rp 0)'}</td>
+            </tr>
+            <tr>
+              <td style="padding:10px 0 0;border-top:1px solid #E5DFD4;font-weight:800;">Total Bayar (Mayar)</td>
+              <td style="padding:10px 0 0;border-top:1px solid #E5DFD4;text-align:right;font-family:monospace;font-size:16px;font-weight:900;color:#14191F;">${formatIdr(payload.total)}</td>
+            </tr>
+          </table>
+          ${payload.stravaUrl ? `<div style="margin-top:12px;padding:10px 12px;border-radius:12px;background:#FFFFFF;border:1px solid #DDD5C7;font-size:12px;"><strong>Link Strava:</strong> <a href="${payload.stravaUrl}" style="color:#5C7489;word-break:break-all;">${payload.stravaUrl}</a></div>` : ''}
+        </div>
+
+        <div style="padding:22px 28px;text-align:center;">
+          <a href="${adminOrdersUrl}" style="display:inline-block;padding:12px 28px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;">Buka Admin Orders &amp; Kelola</a>
+        </div>
+      </div>
+    </div>`;
+
+    if (cfg.provider === 'brevo') {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': cfg.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          to: recipients.map((email) => ({ email })),
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (!res.ok) return { success: false, sentTo: [], error: `Brevo ${res.status}` };
+      return { success: true, sentTo: recipients };
+    }
+
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
+        to: recipients,
+        subject,
+        html,
+      }),
+    });
+    if (!res.ok) return { success: false, sentTo: [], error: `Resend ${res.status}` };
+    return { success: true, sentTo: recipients };
+  } catch (err: any) {
+    return { success: false, sentTo: [], error: err?.message || 'Gagal kirim notifikasi admin' };
   }
 }

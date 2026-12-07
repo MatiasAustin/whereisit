@@ -3,7 +3,7 @@ import { generateOrderId } from '@/lib/mayar';
 import { createPaymentCheckout, PAYMENT_GATEWAY_CATALOG } from '@/lib/paymentGateway';
 import { CLICKY_SHIPPING_RATES, ClickyShippingRegion, normalizeVariationId } from '@/lib/clicky';
 import { ensureCustomerAccountFromOrder } from '@/lib/customerAuth';
-import { sendOrderConfirmationEmail } from '@/lib/orderEmail';
+import { sendOrderConfirmationEmail, sendNewOrderAdminAlertEmail } from '@/lib/orderEmail';
 import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
 import {
   createStravaOrder,
@@ -243,6 +243,20 @@ export async function POST(request: Request) {
         paymentUrl: paymentRes.paymentUrl,
       }).catch(() => {});
 
+      sendNewOrderAdminAlertEmail({
+        orderNumber: order.orderNumber,
+        orderType: 'STORE',
+        eventType: 'NEW_ORDER',
+        customerName: order.customer.fullName,
+        customerEmail: order.customer.email,
+        customerPhone: order.customer.phone,
+        city: order.customer.city,
+        itemTitle: items[0]?.productName || 'Pesanan WhereIsIt Studio',
+        itemPrice: computedSubtotal,
+        shippingFee: computedShipping,
+        total,
+      }).catch(() => {});
+
       return NextResponse.json({
         success: true,
         orderId: order.orderNumber,
@@ -415,6 +429,22 @@ export async function POST(request: Request) {
       paymentStatus: 'PENDING',
     }).catch(() => {});
 
+    sendNewOrderAdminAlertEmail({
+      orderNumber: newOrder.orderNumber,
+      orderType: 'PREORDER',
+      eventType: 'NEW_ORDER',
+      customerName: newOrder.customer.fullName,
+      customerEmail: newOrder.customer.email,
+      customerPhone: newOrder.customer.phone,
+      city: newOrder.customer.city,
+      itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
+      itemPrice: price,
+      shippingFee: effectiveShippingFee,
+      total,
+      stravaUrl: newOrder.stravaData?.stravaUrl,
+      notes: newOrder.customer.notes,
+    }).catch(() => {});
+
     const checkoutItems = [
       {
         id: variation.id,
@@ -492,6 +522,22 @@ export async function POST(request: Request) {
       shippingFee: effectiveShippingFee,
       total,
       paymentStatus: 'PENDING',
+    }).catch(() => {});
+
+    sendNewOrderAdminAlertEmail({
+      orderNumber: newOrder.orderNumber,
+      orderType: 'PREORDER',
+      eventType: 'NEW_ORDER',
+      customerName: newOrder.customer.fullName,
+      customerEmail: newOrder.customer.email,
+      customerPhone: newOrder.customer.phone,
+      city: newOrder.customer.city,
+      itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
+      itemPrice: price,
+      shippingFee: effectiveShippingFee,
+      total,
+      stravaUrl: newOrder.stravaData?.stravaUrl,
+      notes: newOrder.customer.notes,
     }).catch(() => {});
 
     return NextResponse.json({

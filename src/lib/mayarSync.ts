@@ -5,7 +5,7 @@ import {
   getStravaOrders,
   updateStravaOrderStatus,
 } from '@/lib/storage';
-import { sendOrderConfirmationEmail } from '@/lib/orderEmail';
+import { sendOrderConfirmationEmail, sendNewOrderAdminAlertEmail } from '@/lib/orderEmail';
 
 let lastSyncAt = 0;
 const SYNC_COOLDOWN_MS = 15_000; // max 1 sync every 15 seconds
@@ -164,6 +164,20 @@ export async function syncPendingOrdersWithMayar(force = false): Promise<number>
           shippingFee: Number(so.shippingFee || 0),
           total: Number(so.total || so.price || 0),
           paymentStatus: 'LUNAS',
+        }).catch(() => {});
+        sendNewOrderAdminAlertEmail({
+          orderNumber: so.orderNumber || so.id,
+          orderType: 'PREORDER',
+          eventType: 'PAYMENT_CONFIRMED',
+          customerName: so.customer.fullName,
+          customerEmail: so.customer.email,
+          customerPhone: so.customer.phone,
+          city: so.customer.city,
+          itemTitle: `Keychain Custom Strava — ${so.variationName}`,
+          itemPrice: Number(so.price || 0),
+          shippingFee: Number(so.shippingFee || 0),
+          total: Number(so.total || so.price || 0),
+          stravaUrl: so.stravaData?.stravaUrl,
         }).catch(() => {});
         updatedCount++;
       }

@@ -9,6 +9,7 @@ import {
   updateOrderStatus,
 } from '@/lib/storage';
 import { PaymentGatewayId } from '@/types';
+import { sendNewOrderAdminAlertEmail, sendOrderConfirmationEmail } from '@/lib/orderEmail';
 
 async function handleGatewayWebhook(
   provider: PaymentGatewayId,
@@ -155,6 +156,32 @@ async function handleGatewayWebhook(
         return NextResponse.json({ error: updateResult.error }, { status: 500 });
       }
 
+      sendOrderConfirmationEmail({
+        toEmail: stravaOrder.customer.email,
+        customerName: stravaOrder.customer.fullName,
+        orderNumber: stravaOrder.orderNumber || stravaOrder.id,
+        itemTitle: `Keychain Custom Strava — ${stravaOrder.variationName}`,
+        itemPrice: Number(stravaOrder.price || 0),
+        shippingFee: Number(stravaOrder.shippingFee || 0),
+        total: Number(stravaOrder.total || stravaOrder.price || 0),
+        paymentStatus: 'LUNAS',
+      }).catch(() => {});
+
+      sendNewOrderAdminAlertEmail({
+        orderNumber: stravaOrder.orderNumber || stravaOrder.id,
+        orderType: 'PREORDER',
+        eventType: 'PAYMENT_CONFIRMED',
+        customerName: stravaOrder.customer.fullName,
+        customerEmail: stravaOrder.customer.email,
+        customerPhone: stravaOrder.customer.phone,
+        city: stravaOrder.customer.city,
+        itemTitle: `Keychain Custom Strava — ${stravaOrder.variationName}`,
+        itemPrice: Number(stravaOrder.price || 0),
+        shippingFee: Number(stravaOrder.shippingFee || 0),
+        total: Number(stravaOrder.total || stravaOrder.price || 0),
+        stravaUrl: stravaOrder.stravaData?.stravaUrl,
+      }).catch(() => {});
+
       return NextResponse.json({
         success: true,
         provider,
@@ -183,6 +210,31 @@ async function handleGatewayWebhook(
         paidAt: verification.paidAt || new Date().toISOString(),
         channel: verification.channel || provider.toUpperCase(),
       });
+
+      sendOrderConfirmationEmail({
+        toEmail: regularOrder.customer.email,
+        customerName: regularOrder.customer.fullName,
+        orderNumber: regularOrder.orderNumber,
+        itemTitle: regularOrder.items?.[0]?.productName || 'Pesanan WhereIsIt Studio',
+        itemPrice: Number(regularOrder.subtotal || regularOrder.total || 0),
+        shippingFee: Number(regularOrder.shippingFee || 0),
+        total: Number(regularOrder.total || 0),
+        paymentStatus: 'LUNAS',
+      }).catch(() => {});
+
+      sendNewOrderAdminAlertEmail({
+        orderNumber: regularOrder.orderNumber,
+        orderType: 'STORE',
+        eventType: 'PAYMENT_CONFIRMED',
+        customerName: regularOrder.customer.fullName,
+        customerEmail: regularOrder.customer.email,
+        customerPhone: regularOrder.customer.phone,
+        city: regularOrder.customer.city,
+        itemTitle: regularOrder.items?.[0]?.productName || 'Pesanan WhereIsIt Studio',
+        itemPrice: Number(regularOrder.subtotal || regularOrder.total || 0),
+        shippingFee: Number(regularOrder.shippingFee || 0),
+        total: Number(regularOrder.total || 0),
+      }).catch(() => {});
 
       return NextResponse.json({
         success: true,
