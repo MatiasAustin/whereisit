@@ -57,7 +57,7 @@ export function EditProductionCardModal({
   const [stravaUrl, setStravaUrl] = useState(order.stravaData?.stravaUrl || '');
   const [pace, setPace] = useState(order.stravaData?.pace || '');
   const [engravedText, setEngravedText] = useState(order.stravaData?.engravedText || '');
-  const [batchName, setBatchName] = useState(order.production?.batchName || batches[0]?.name || 'Batch 1 — Reguler');
+  const [batchName, setBatchName] = useState(order.production?.batchName || batches[0]?.name || 'Batch 3 — Reguler');
   const [scheduledDate, setScheduledDate] = useState(order.production?.scheduledDate || new Date().toISOString().split('T')[0]);
   const [assignedMachine, setAssignedMachine] = useState(order.production?.assignedMachine || 'Bambu Lab X1C');
   const [notes, setNotes] = useState(order.production?.internalAdminNotes || '');

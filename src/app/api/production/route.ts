@@ -164,7 +164,7 @@ export async function POST(request: Request) {
           submittedAt: now,
         },
         production: {
-          batchName: batchName || 'Batch 1 — Reguler',
+          batchName: batchName || 'Batch 3 — Reguler',
           scheduledDate: scheduledDate || now.split('T')[0],
           assignedMachine: assignedMachine || 'Bambu Lab X1C',
           internalAdminNotes: notes?.trim() || 'Manual add via Production Board',

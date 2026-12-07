@@ -3039,7 +3039,7 @@ export async function getProductionBatches(): Promise<ProductionBatch[]> {
   if (!batches || batches.length === 0) {
     const defaultBatch: ProductionBatch = {
       id: 'BATCH-DEFAULT-1',
-      name: 'Batch 1 — Reguler',
+      name: 'Batch 3 — Reguler',
       scheduledDate: new Date().toISOString().split('T')[0],
       status: 'IN_PROGRESS',
       notes: 'Batch antrian produksi aktif',
@@ -3257,7 +3257,7 @@ export async function batchImportStravaOrders(
         submittedAt: item.stravaData.submittedAt || now,
       } : undefined,
       production: {
-        batchName: item.production?.batchName || 'Batch 1 — Reguler',
+        batchName: item.production?.batchName || 'Batch 3 — Reguler',
         batchId: item.production?.batchId,
         scheduledDate: item.production?.scheduledDate || now.split('T')[0],
         assignedMachine: item.production?.assignedMachine || 'Bambu Lab X1C',

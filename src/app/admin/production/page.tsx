@@ -162,7 +162,7 @@ export default function ProductionPage() {
     return orders.filter((order) => {
       // Batch filter
       if (selectedBatchFilter !== 'ALL') {
-        const orderBatch = order.production?.batchName || 'Batch 1 — Reguler';
+        const orderBatch = order.production?.batchName || 'Batch 3 — Reguler';
         if (orderBatch !== selectedBatchFilter) return false;
       }
 
@@ -211,7 +211,7 @@ export default function ProductionPage() {
   const orderCountsByBatch = useMemo(() => {
     const counts: Record<string, number> = {};
     orders.forEach((o) => {
-      const bName = o.production?.batchName || 'Batch 1 — Reguler';
+      const bName = o.production?.batchName || 'Batch 3 — Reguler';
       counts[bName] = (counts[bName] || 0) + 1;
     });
     return counts;
@@ -478,7 +478,7 @@ export default function ProductionPage() {
 
                             <div className="flex items-center gap-1">
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF8F5] border border-[#ECE6DC] text-[#44505C]">
-                                {order.production?.batchName || 'Batch 1'}
+                                {order.production?.batchName || 'Batch 3'}
                               </span>
                             </div>
                           </div>

@@ -39,7 +39,7 @@ export function SheetImportModal({
 }: SheetImportModalProps) {
   const [rawText, setRawText] = useState('');
   const [selectedBatch, setSelectedBatch] = useState<string>(
-    batches[0]?.name || 'Batch 1 — Reguler'
+    batches[0]?.name || 'Batch 3 — Reguler'
   );
   const [newBatchName, setNewBatchName] = useState('');
   const [scheduledDate, setScheduledDate] = useState<string>(

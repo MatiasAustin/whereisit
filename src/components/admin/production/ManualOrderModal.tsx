@@ -24,7 +24,7 @@ export function ManualOrderModal({
   const [stravaUrl, setStravaUrl] = useState('');
   const [pace, setPace] = useState('05:30 /km');
   const [engravedText, setEngravedText] = useState('');
-  const [batchName, setBatchName] = useState(batches[0]?.name || 'Batch 1 — Reguler');
+  const [batchName, setBatchName] = useState(batches[0]?.name || 'Batch 3 — Reguler');
   const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().split('T')[0]);
   const [assignedMachine, setAssignedMachine] = useState('Bambu Lab X1C');
   const [notes, setNotes] = useState('');
