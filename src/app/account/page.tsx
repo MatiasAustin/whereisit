@@ -25,6 +25,7 @@ import {
   X,
   Eye,
   EyeOff,
+  Bell,
 } from 'lucide-react';
 
 interface AccountUser {
@@ -63,6 +64,38 @@ interface OrdersSummary {
   totalSpent: number;
 }
 
+interface AccountNotification {
+  id: string;
+  orderNumber: string;
+  status: string;
+  title: string;
+  message: string;
+  trackingNumber?: string;
+  courier?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+const PROGRESS_STEPS = [
+  { key: 'BAYAR', label: 'Bayar' },
+  { key: 'DESAIN', label: 'Desain 3D' },
+  { key: 'CETAK', label: 'Cetak 3D' },
+  { key: 'QC', label: 'QC & Pack' },
+  { key: 'KIRIM', label: 'Dikirim' },
+  { key: 'SELESAI', label: 'Selesai' },
+];
+
+function getOrderStepIndex(orderStatus: string, paymentStatus: string): number {
+  if (paymentStatus === 'BATAL' || orderStatus === 'Batal' || orderStatus === 'CANCELLED') return -1;
+  if (paymentStatus === 'PENDING' || orderStatus === 'Menunggu Pembayaran' || orderStatus === 'Baru') return 0;
+  if (['Dibayar — Data Belum Lengkap', 'Data Diterima — Menunggu Konfirmasi Desain', 'Desain Dikonfirmasi', 'PROCESSING'].includes(orderStatus)) return 1;
+  if (['Antri Produksi', 'Produksi', 'PRINTING'].includes(orderStatus)) return 2;
+  if (['QC / Finishing', 'Packing', 'Siap Kirim'].includes(orderStatus)) return 3;
+  if (['Dikirim', 'SHIPPED'].includes(orderStatus)) return 4;
+  if (['Selesai', 'DELIVERED'].includes(orderStatus)) return 5;
+  return 1;
+}
+
 export default function CustomerAccountDashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<AccountUser | null>(null);
@@ -78,6 +111,8 @@ export default function CustomerAccountDashboardPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<'ORDERS' | 'PROFILE'>('ORDERS');
   const [orderFilter, setOrderFilter] = useState<'ALL' | 'PENDING' | 'PROGRESS' | 'DONE'>('ALL');
+  const [notifications, setNotifications] = useState<AccountNotification[]>([]);
+  const [unreadNotifs, setUnreadNotifs] = useState(0);
 
   // Profile edit form
   const [editName, setEditName] = useState('');
@@ -109,11 +144,19 @@ export default function CustomerAccountDashboardPage() {
       setEditName(sessJson.user.name || '');
       setEditPhone(sessJson.user.phone || '');
 
-      const ordRes = await fetch('/api/account/orders', { cache: 'no-store' });
+      const [ordRes, notifRes] = await Promise.all([
+        fetch('/api/account/orders', { cache: 'no-store' }),
+        fetch('/api/account/notifications', { cache: 'no-store' }),
+      ]);
       const ordJson = await ordRes.json();
       if (ordJson.success && ordJson.data) {
         setOrders(ordJson.data.orders || []);
         setSummary(ordJson.data.summary || summary);
+      }
+      const notifJson = await notifRes.json().catch(() => ({}));
+      if (notifJson.success && notifJson.data) {
+        setNotifications(notifJson.data.items || []);
+        setUnreadNotifs(Number(notifJson.data.unreadCount || 0));
       }
     } catch (e) {
       console.error(e);
@@ -146,6 +189,18 @@ export default function CustomerAccountDashboardPage() {
     await fetch('/api/account/session', { method: 'DELETE' }).catch(() => {});
     if (supabase) await supabase.auth.signOut().catch(() => {});
     router.replace('/login');
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await fetch('/api/account/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadNotifs(0);
+    } catch {}
   };
 
   const handleConfirmCancel = async () => {
@@ -328,6 +383,73 @@ export default function CustomerAccountDashboardPage() {
             <span className="text-[11px] text-emerald-700">{summary.completed} pesanan selesai</span>
           </div>
         </div>
+
+        {/* In-App Status Notifications Banner */}
+        {notifications.length > 0 && (
+          <div className="bg-white rounded-3xl border border-[#C5D5E2] p-5 sm:p-6 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-[#EDF3F7] text-[#5C7489] flex items-center justify-center">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-black text-[#14191F]">Notifikasi Status Pesanan</h2>
+                    {unreadNotifs > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#5C7489] text-white">
+                        {unreadNotifs} Baru
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#6C7E8E]">
+                    Update realtime setiap kali tim studio memperbarui tahap produksi atau pengiriman kamu.
+                  </p>
+                </div>
+              </div>
+              {unreadNotifs > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  className="text-[11px] font-bold text-[#5C7489] hover:text-[#14191F] hover:underline shrink-0"
+                >
+                  Tandai semua dibaca
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {notifications.slice(0, 6).map((n) => (
+                <div
+                  key={n.id}
+                  className={`p-3.5 rounded-2xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                    n.read
+                      ? 'bg-[#FAF8F5] border-[#ECE6DC]'
+                      : 'bg-[#EDF3F7]/70 border-[#C5D5E2]'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      {!n.read && <span className="w-2 h-2 rounded-full bg-[#5C7489] shrink-0" />}
+                      <span className="font-bold text-[#14191F]">{n.title}</span>
+                      <span className="font-mono text-[10px] text-[#5C7489] font-semibold">
+                        #{n.orderNumber}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#44505C]">{n.message}</p>
+                  </div>
+                  <span className="text-[10px] text-[#7A8B99] whitespace-nowrap shrink-0">
+                    {new Date(n.createdAt).toLocaleString('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Navigation Tabs */}
         <div className="flex items-center gap-2 border-b border-[#ECE6DC] pb-3">
@@ -529,6 +651,42 @@ export default function CustomerAccountDashboardPage() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Visual Order Progress Stepper */}
+                    {(() => {
+                      const stepIdx = getOrderStepIndex(o.orderStatus, o.paymentStatus);
+                      if (stepIdx < 0) return null;
+                      return (
+                        <div className="pt-3 border-t border-[#F0EBE3]">
+                          <div className="grid grid-cols-6 gap-1.5">
+                            {PROGRESS_STEPS.map((st, idx) => {
+                              const done = idx <= stepIdx;
+                              const current = idx === stepIdx;
+                              return (
+                                <div key={st.key} className="space-y-1">
+                                  <div
+                                    className={`h-1.5 rounded-full transition-colors ${
+                                      done ? 'bg-[#5C7489]' : 'bg-[#ECE6DC]'
+                                    }`}
+                                  />
+                                  <div
+                                    className={`text-[10px] truncate ${
+                                      current
+                                        ? 'font-black text-[#14191F]'
+                                        : done
+                                        ? 'font-semibold text-[#5C7489]'
+                                        : 'text-[#9AA7B2]'
+                                    }`}
+                                  >
+                                    {st.label}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>

@@ -28,6 +28,8 @@ import {
   PaymentGatewayEnvironment
 } from '@/types';
 import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
+import { getStatusCopy, pushCustomerNotification } from '@/lib/customerNotifications';
+import { sendOrderStatusUpdateEmail } from '@/lib/orderEmail';
 import { INITIAL_PRODUCTS } from './initialData';
 import { 
   INITIAL_CUSTOMERS, 
@@ -912,6 +914,7 @@ export async function updateOrderStatus(
   paymentDetails?: Order['paymentDetails']
 ): Promise<boolean> {
   let updatedInSupabase = false;
+  const prevOrder = await getOrderById(id).catch(() => undefined);
   const supabase = await getResolvedSupabaseServerClient();
   if (supabase) {
     const updates: any = { order_status: status };
@@ -933,9 +936,33 @@ export async function updateOrderStatus(
       };
     }
     writeJsonFile(ORDERS_FILE, orders);
-    return true;
   }
-  return updatedInSupabase;
+
+  const targetOrder = prevOrder || order;
+  if (targetOrder && prevOrder?.orderStatus !== status && status !== 'PENDING') {
+    const copy = getStatusCopy(status, '', targetOrder.shippingCarrier);
+    pushCustomerNotification({
+      email: targetOrder.customer?.email,
+      phone: targetOrder.customer?.phone,
+      orderNumber: targetOrder.orderNumber || targetOrder.id,
+      status,
+      courier: targetOrder.shippingCarrier,
+    }).catch(() => {});
+    if (targetOrder.customer?.email) {
+      sendOrderStatusUpdateEmail({
+        toEmail: targetOrder.customer.email,
+        customerName: targetOrder.customer.fullName || 'Pelanggan WhereIsIt',
+        orderNumber: targetOrder.orderNumber || targetOrder.id,
+        itemTitle: targetOrder.items?.[0]?.productName || 'Pesanan WhereIsIt Studio',
+        statusLabel: status,
+        headline: copy.title,
+        description: copy.message,
+        courier: targetOrder.shippingCarrier,
+      }).catch(() => {});
+    }
+  }
+
+  return order ? true : updatedInSupabase;
 }
 
 export async function deleteOrder(id: string): Promise<boolean> {
@@ -2264,6 +2291,33 @@ export async function updateStravaOrderStatus(
     if (error) {
       console.error('Failed to update strava order in Supabase:', error);
       return { success: false, error: formatSupabaseWriteError('strava_orders', error) };
+    }
+  }
+
+  // Trigger in-app dashboard notification + status update email when production status changes
+  if (updated.status !== current.status && updated.status !== 'Menunggu Pembayaran' && updated.status !== 'Baru') {
+    const copy = getStatusCopy(updated.status, updated.trackingNumber, updated.shippingCourier);
+    pushCustomerNotification({
+      email: updated.customer?.email,
+      phone: updated.customer?.phone,
+      orderNumber: updated.orderNumber || updated.id,
+      status: updated.status,
+      trackingNumber: updated.trackingNumber,
+      courier: updated.shippingCourier,
+    }).catch(() => {});
+
+    if (updated.customer?.email) {
+      sendOrderStatusUpdateEmail({
+        toEmail: updated.customer.email,
+        customerName: updated.customer.fullName || 'Pelanggan WhereIsIt',
+        orderNumber: updated.orderNumber || updated.id,
+        itemTitle: `Keychain Custom Strava — ${updated.variationName}`,
+        statusLabel: updated.status,
+        headline: copy.title,
+        description: copy.message,
+        courier: updated.shippingCourier,
+        trackingNumber: updated.trackingNumber,
+      }).catch(() => {});
     }
   }
 

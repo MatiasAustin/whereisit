@@ -232,3 +232,123 @@ export async function sendOrderConfirmationEmail(
     return { success: false, error: err?.message || 'Gagal mengirim email' };
   }
 }
+
+export interface OrderStatusEmailPayload {
+  toEmail: string;
+  customerName: string;
+  orderNumber: string;
+  itemTitle: string;
+  statusLabel: string;
+  headline: string;
+  description: string;
+  courier?: string;
+  trackingNumber?: string;
+}
+
+export async function sendOrderStatusUpdateEmail(
+  payload: OrderStatusEmailPayload
+): Promise<{ success: boolean; error?: string }> {
+  const toEmail = String(payload.toEmail || '').trim().toLowerCase();
+  if (
+    !toEmail ||
+    !toEmail.includes('@') ||
+    toEmail.endsWith('@whereisit.studio') ||
+    toEmail.endsWith('@manual.order')
+  ) {
+    return { success: false, error: 'Email penerima tidak valid' };
+  }
+
+  const cfg = await getEmailNotificationConfig();
+  if (!cfg.enabled || !cfg.apiKey) {
+    return { success: false, error: 'Email notifikasi belum diaktifkan' };
+  }
+
+  const loginUrl = `${SITE_URL}/login`;
+  const trackUrl = `${SITE_URL}/track?orderId=${encodeURIComponent(payload.orderNumber)}`;
+  const subject = `[Update Pesanan #${payload.orderNumber}] ${payload.headline} — WhereIsIt`;
+
+  const resiBox =
+    payload.trackingNumber || payload.courier
+      ? `<div style="margin-top:14px;padding:12px 16px;border-radius:14px;background:#EDF3F7;border:1px solid #C5D5E2;font-size:13px;color:#14191F;">
+          <strong>Info Pengiriman:</strong> ${payload.courier || 'Ekspedisi'}${payload.trackingNumber ? ` • No. Resi: <span style="font-family:monospace;font-weight:700;">${payload.trackingNumber}</span>` : ''}
+        </div>`
+      : '';
+
+  const html = `
+  <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F8F6F1;padding:32px 16px;color:#14191F;">
+    <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;border:1px solid #ECE6DC;overflow:hidden;">
+      <div style="padding:28px 28px 20px;border-bottom:1px solid #F0EBE3;">
+        <div style="font-size:20px;font-weight:900;letter-spacing:-0.5px;">where<span style="color:#5C7489;">is</span>it.</div>
+        <div style="margin-top:14px;">
+          <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#EDF3F7;color:#3E5161;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">${payload.statusLabel}</span>
+        </div>
+        <h1 style="margin:12px 0 6px;font-size:20px;font-weight:800;color:#14191F;">${payload.headline}</h1>
+        <p style="margin:0;font-size:13px;color:#556473;line-height:1.6;">
+          Halo <strong>${payload.customerName}</strong>, ${payload.description}
+        </p>
+        ${resiBox}
+      </div>
+
+      <div style="padding:20px 28px;background:#FAF8F5;border-bottom:1px solid #F0EBE3;font-size:13px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+          <span style="color:#6C7E8E;">Nomor Pesanan:</span>
+          <strong style="font-family:monospace;color:#14191F;">#${payload.orderNumber}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;">
+          <span style="color:#6C7E8E;">Produk:</span>
+          <strong style="color:#14191F;">${payload.itemTitle}</strong>
+        </div>
+      </div>
+
+      <div style="padding:24px 28px;text-align:center;">
+        <a href="${loginUrl}" style="display:inline-block;padding:13px 28px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">Pantau di Dashboard Saya</a>
+        <div style="margin-top:12px;">
+          <a href="${trackUrl}" style="font-size:12px;color:#5C7489;font-weight:600;text-decoration:underline;">Lacak langsung tanpa login</a>
+        </div>
+      </div>
+
+      <div style="padding:16px 28px;background:#FAF8F5;border-top:1px solid #F0EBE3;text-align:center;font-size:11px;color:#7A8B99;">
+        WhereIsIt Studio • Custom 3D Print • <a href="${SITE_URL}" style="color:#5C7489;text-decoration:none;">whereisitofc.store</a>
+      </div>
+    </div>
+  </div>`;
+
+  try {
+    if (cfg.provider === 'brevo') {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': cfg.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          to: [{ email: toEmail, name: payload.customerName || toEmail }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (!res.ok) return { success: false, error: `Brevo ${res.status}` };
+      return { success: true };
+    }
+
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
+        to: [toEmail],
+        subject,
+        html,
+      }),
+    });
+    if (!res.ok) return { success: false, error: `Resend ${res.status}` };
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Gagal mengirim email update status' };
+  }
+}
