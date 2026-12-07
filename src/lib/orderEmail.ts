@@ -6,7 +6,7 @@ export type EmailProvider = 'brevo' | 'resend';
 
 export interface EmailLogEntry {
   id: string;
-  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'TEST';
+  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'EDIT_REQUEST' | 'TEST';
   to: string;
   subject: string;
   orderNumber?: string;
@@ -594,6 +594,172 @@ export async function sendNewOrderAdminAlertEmail(
     const errMsg = err?.message || 'Gagal kirim notifikasi admin';
     await recordEmailLog({ type: 'ADMIN_ALERT', to: 'admin-team', subject: `Admin Alert #${payload.orderNumber}`, orderNumber: payload.orderNumber, provider: 'brevo', status: 'FAILED', error: errMsg });
     return { success: false, sentTo: [], error: errMsg };
+  }
+}
+
+export interface OrderEditRequestEmailPayload {
+  toEmail: string;
+  customerName: string;
+  orderNumber: string;
+  itemTitle: string;
+  caseTitle: string;
+  caseInstruction: string;
+  customNote?: string;
+  reviseUrl?: string;
+  whatsappAdminUrl?: string;
+}
+
+const REVISION_SECRET =
+  process.env.USER_SESSION_SECRET ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  'whereisit-revise-secret-2026';
+
+export function createOrderRevisionToken(orderId: string, email: string): string {
+  return crypto
+    .createHmac('sha256', REVISION_SECRET)
+    .update(`${orderId.trim().toUpperCase()}::${email.trim().toLowerCase()}`)
+    .digest('hex')
+    .slice(0, 32);
+}
+
+export function verifyOrderRevisionToken(orderId: string, email: string, token: string): boolean {
+  if (!orderId || !email || !token) return false;
+  const expected = createOrderRevisionToken(orderId, email);
+  try {
+    const a = Buffer.from(token.trim());
+    const b = Buffer.from(expected);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+export async function sendOrderEditRequestEmail(
+  payload: OrderEditRequestEmailPayload
+): Promise<{ success: boolean; error?: string }> {
+  const toEmail = String(payload.toEmail || '').trim().toLowerCase();
+  if (
+    !toEmail ||
+    !toEmail.includes('@') ||
+    toEmail.endsWith('@whereisit.studio') ||
+    toEmail.endsWith('@manual.order')
+  ) {
+    return { success: false, error: 'Email penerima tidak valid' };
+  }
+
+  const cfg = await getEmailNotificationConfig();
+  if (!cfg.enabled || !cfg.apiKey) {
+    return { success: false, error: 'Email notifikasi belum diaktifkan / API Key belum diisi di Pengaturan → Email Notifikasi' };
+  }
+
+  const loginUrl = `${SITE_URL}/login`;
+  const reviseToken = createOrderRevisionToken(payload.orderNumber, toEmail);
+  const reviseUrl =
+    payload.reviseUrl ||
+    `${SITE_URL}/preorder/keychain-strava/revise?orderId=${encodeURIComponent(payload.orderNumber)}&token=${encodeURIComponent(reviseToken)}&title=${encodeURIComponent(payload.caseTitle)}`;
+  const waUrl =
+    payload.whatsappAdminUrl ||
+    `https://wa.me/6285117118678?text=${encodeURIComponent(
+      `Halo Admin WhereIsIt, saya ingin mengirimkan perbaikan data untuk pesanan #${payload.orderNumber} (${payload.caseTitle}).`
+    )}`;
+  const subject = `[Perlu Perbaikan Data #${payload.orderNumber}] ${payload.caseTitle} — WhereIsIt`;
+
+  const html = `
+  <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F8F6F1;padding:32px 16px;color:#14191F;">
+    <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;border:1px solid #ECE6DC;overflow:hidden;">
+      <div style="padding:28px 28px 20px;border-bottom:1px solid #F0EBE3;">
+        <div style="font-size:20px;font-weight:900;letter-spacing:-0.5px;">where<span style="color:#5C7489;">is</span>it.</div>
+        <div style="margin-top:14px;">
+          <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#FEF3C7;color:#92400E;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;">Perlu Perbaikan Data PO</span>
+        </div>
+        <h1 style="margin:12px 0 6px;font-size:20px;font-weight:800;color:#14191F;">${payload.caseTitle}</h1>
+        <p style="margin:0;font-size:13px;color:#556473;line-height:1.6;">
+          Halo <strong>${payload.customerName}</strong>, tim desain kami sedang memproses pesanan <strong>#${payload.orderNumber}</strong> (${payload.itemTitle}), namun ada data yang perlu diperbaiki dulu agar desain 3D bisa segera dibuat:
+        </p>
+      </div>
+
+      <div style="padding:20px 28px;background:#FFFBEB;border-bottom:1px solid #FDE68A;">
+        <div style="font-size:12px;font-weight:800;color:#92400E;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Yang Perlu Dilakukan</div>
+        <p style="margin:0;font-size:13px;color:#78350F;line-height:1.65;">${payload.caseInstruction}</p>
+        ${
+          payload.customNote
+            ? `<div style="margin-top:12px;padding:10px 14px;border-radius:12px;background:#FFFFFF;border:1px solid #FDE68A;font-size:13px;color:#14191F;"><strong>Catatan Tambahan Admin:</strong><br/>${payload.customNote.replace(/\n/g, '<br/>')}</div>`
+            : ''
+        }
+      </div>
+
+      <div style="padding:24px 28px;text-align:center;">
+        <div style="margin-bottom:12px;">
+          <a href="${reviseUrl}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:800;font-size:14px;">Revisi Detail Pesanan Sekarang &rarr;</a>
+        </div>
+        <p style="margin:0 0 14px;font-size:12px;color:#6C7E8E;">
+          Klik tombol di atas untuk langsung memperbarui link Strava, nama cetak, warna rute, atau alamat tanpa perlu login ulang.
+        </p>
+        <div>
+          <a href="${waUrl}" style="display:inline-block;padding:10px 22px;border-radius:999px;background:#059669;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:12px;margin-right:8px;">Chat WhatsApp Admin</a>
+          <a href="${loginUrl}" style="display:inline-block;padding:10px 22px;border-radius:999px;background:#FAF8F5;border:1px solid #DDD5C7;color:#14191F;text-decoration:none;font-weight:700;font-size:12px;">Dashboard Saya</a>
+        </div>
+      </div>
+
+      <div style="padding:16px 28px;background:#FAF8F5;border-top:1px solid #F0EBE3;text-align:center;font-size:11px;color:#7A8B99;">
+        WhereIsIt Studio • Custom 3D Print • <a href="${SITE_URL}" style="color:#5C7489;text-decoration:none;">whereisitofc.store</a>
+      </div>
+    </div>
+  </div>`;
+
+  try {
+    if (cfg.provider === 'brevo') {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': cfg.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          to: [{ email: toEmail, name: payload.customerName || toEmail }],
+          subject,
+          htmlContent: html,
+        }),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        const errMsg = `Brevo ${res.status}: ${errText.slice(0, 160)}`;
+        await recordEmailLog({ type: 'EDIT_REQUEST', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'FAILED', error: errMsg });
+        return { success: false, error: errMsg };
+      }
+      const okJson = await res.json().catch(() => ({}));
+      await recordEmailLog({ type: 'EDIT_REQUEST', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
+      return { success: true };
+    }
+
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
+        to: [toEmail],
+        subject,
+        html,
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      const errMsg = `Resend ${res.status}: ${errText.slice(0, 160)}`;
+      await recordEmailLog({ type: 'EDIT_REQUEST', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'resend', status: 'FAILED', error: errMsg });
+      return { success: false, error: errMsg };
+    }
+    const okJson = await res.json().catch(() => ({}));
+    await recordEmailLog({ type: 'EDIT_REQUEST', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'resend', status: 'SENT', messageId: okJson?.id });
+    return { success: true };
+  } catch (err: any) {
+    const errMsg = err?.message || 'Gagal mengirim email request edit';
+    await recordEmailLog({ type: 'EDIT_REQUEST', to: toEmail, subject, orderNumber: payload.orderNumber, provider: cfg.provider, status: 'FAILED', error: errMsg });
+    return { success: false, error: errMsg };
   }
 }
 

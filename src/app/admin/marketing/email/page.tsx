@@ -35,6 +35,7 @@ const LOG_TYPE_LABEL: Record<string, { text: string; cls: string }> = {
   ORDER_CONFIRMATION: { text: 'Konfirmasi Order', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
   STATUS_UPDATE: { text: 'Update Status', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   ADMIN_ALERT: { text: 'Alert Admin', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
+  EDIT_REQUEST: { text: 'Request Edit', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   TEST: { text: 'Tes Email', cls: 'bg-[#FAF8F5] text-[#556473] border-[#DDD5C7]' },
 };
 

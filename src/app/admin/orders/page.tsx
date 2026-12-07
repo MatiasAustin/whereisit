@@ -36,6 +36,7 @@ import {
   Check
 } from 'lucide-react';
 import { PreorderSheetImportModal } from '@/components/admin/orders/PreorderSheetImportModal';
+import { RequestEditModal } from '@/components/admin/orders/RequestEditModal';
 import { LIVE_VARIANTS } from '@/lib/preorderSheetParser';
 
 const STRAVA_STATUS_LIST: StravaOrderStatus[] = [
@@ -148,6 +149,7 @@ export default function OrdersPage() {
   const [paymentFilter, setPaymentFilter] = useState<string>('ALL');
   const [channelFilter, setChannelFilter] = useState<string>('ALL');
   const [selectedStravaOrder, setSelectedStravaOrder] = useState<StravaPreOrder | null>(null);
+  const [requestEditOrder, setRequestEditOrder] = useState<StravaPreOrder | null>(null);
 
   // Preorder Sheet Import Modal
   const [showPreorderImportModal, setShowPreorderImportModal] = useState(false);
@@ -2192,9 +2194,19 @@ export default function OrdersPage() {
                         <FileText className="w-3.5 h-3.5 text-[#5C7489]" />
                         <span>Jawaban Form PO dari Customer</span>
                       </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                        {parsed.entries.length} Isian Masuk
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                          {parsed.entries.length} Isian Masuk
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setRequestEditOrder(selectedStravaOrder)}
+                          className="px-2.5 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors shadow-2xs"
+                        >
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>Request Edit Data</span>
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {parsed.entries.map((entry, i) => (
@@ -3253,6 +3265,16 @@ export default function OrdersPage() {
         onClose={() => setShowPreorderImportModal(false)}
         onImportSuccess={(msg) => {
           showSuccess(`Import berhasil: ${msg}`);
+          fetchStravaOrders();
+        }}
+      />
+
+      {/* Request Edit Data Modal */}
+      <RequestEditModal
+        isOpen={Boolean(requestEditOrder)}
+        order={requestEditOrder}
+        onClose={() => setRequestEditOrder(null)}
+        onSent={() => {
           fetchStravaOrders();
         }}
       />
