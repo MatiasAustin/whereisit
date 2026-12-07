@@ -1237,6 +1237,22 @@ export default function CustomerAccountDashboardPage() {
                 Klik gambar di atas untuk memperbesar di tab baru.
               </p>
 
+              {/* Proactive 3D Filament Spec Info so customers understand 2D preview vs 3D physical print */}
+              <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-[#ECE6DC] text-[11px] text-[#44505C] space-y-1.5">
+                <p className="font-bold text-[#14191F]">
+                  Info Hasil Cetak 3D Fisik (Multi-Warna Filament PLA+):
+                </p>
+                <p className="leading-relaxed">
+                  Gambar di atas adalah <strong>preview 2D</strong> untuk pengecekan jalur rute &amp; penulisan data. Hasil fisik keychain dicetak 3D timbul menggunakan filament solid:
+                </p>
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1 pt-0.5 text-[11px]">
+                  <li>• <strong>Base Card:</strong> Filament Hitam</li>
+                  <li>• <strong>Base Map 3D:</strong> Filament Abu-abu (relief)</li>
+                  <li>• <strong>Garis Rute Timbul:</strong> Orange / Biru (kontras)</li>
+                  <li>• <strong>Dot Start &amp; Finish:</strong> Hijau &amp; Hitam–Putih</li>
+                </ul>
+              </div>
+
               {designModalOrder.designPreviewNote && (
                 <div className="p-3.5 rounded-2xl bg-[#EDF3F7]/70 border border-[#C5D5E2] text-xs text-[#14191F]">
                   <span className="font-bold block text-[11px] text-[#3E5161] mb-0.5">

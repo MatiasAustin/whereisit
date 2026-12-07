@@ -879,6 +879,11 @@ export async function sendDesignPreviewEmail(
           Silakan login ke dashboard untuk mengecek preview desain, lalu klik <strong>Setujui Desain</strong> agar langsung masuk tahap cetak 3D — atau kirim catatan jika butuh revisi.
         </p>
         ${previewImgBlock}
+        <div style="margin-top:14px;padding:12px 16px;border-radius:14px;background:#FAF8F5;border:1px solid #ECE6DC;font-size:12px;color:#44505C;line-height:1.6;">
+          <strong style="color:#14191F;">Info Hasil Cetak 3D Fisik (Filament PLA+):</strong><br/>
+          Preview di atas adalah acuan 2D untuk cek jalur rute &amp; teks. Hasil fisik dicetak 3D timbul dengan spesifikasi warna:
+          <strong>Base Card Hitam</strong> • <strong>Base Map 3D Abu-abu</strong> • <strong>Rute Timbul Orange / Biru (kontras)</strong> • <strong>Dot Start Hijau</strong> • <strong>Dot Finish Hitam–Putih</strong>.
+        </div>
         ${noteBlock}
       </div>
 

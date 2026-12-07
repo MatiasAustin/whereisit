@@ -42,6 +42,24 @@ const ALL_STATUSES: StravaOrderStatus[] = [
   'Selesai',
 ];
 
+const DESIGNER_NOTE_PRESETS = [
+  {
+    id: 'filament_spec',
+    label: 'Spek Warna Filament 3D',
+    text: 'Halo! Sebagai info, gambar di atas adalah preview 2D untuk pengecekan jalur rute & teks. Untuk hasil fisik 3D print-nya tidak dicetak warna 2D, melainkan memakai filament multi-warna timbul: Base Card Hitam, Base Map 3D Abu-abu (relief), Garis Rute Orange/Biru timbul (sangat kontras), Dot Start Hijau, dan Dot Finish Hitam bercorak Putih. Jika bentuk rute & datanya sudah sesuai, silakan klik Setujui Desain ya!',
+  },
+  {
+    id: 'check_spelling',
+    label: 'Cek Rute & Ejaan',
+    text: 'Rute & statistik sudah disesuaikan dengan link Strava kamu. Mohon cek kembali bentuk jalur rute, posisi Start/Finish, serta ejaan nama/event ya. Jika sudah oke, klik Setujui Desain agar langsung masuk proses cetak 3D!',
+  },
+  {
+    id: 'revision_done',
+    label: 'Revisi Sudah Selesai',
+    text: 'Halo! Revisi desain sesuai catatan kamu sudah selesai kami perbarui. Silakan cek kembali preview terbaru di atas, lalu klik Setujui Desain jika sudah pas agar langsung kami cetak 3D.',
+  },
+];
+
 export function EditProductionCardModal({
   order,
   isOpen,
@@ -329,14 +347,41 @@ export function EditProductionCardModal({
             />
 
             <div>
-              <label className="block text-[10px] font-bold text-[#44505C] uppercase tracking-wider mb-1">
-                Catatan Desainer untuk Customer (Opsional)
-              </label>
-              <input
-                type="text"
+              <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+                <label className="block text-[10px] font-bold text-[#44505C] uppercase tracking-wider">
+                  Catatan Desainer untuk Customer (Opsional)
+                </label>
+                {designPreviewNote.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(designPreviewNote.trim());
+                    }}
+                    className="text-[10px] font-bold text-[#5C7489] hover:text-[#14191F] hover:underline inline-flex items-center gap-1"
+                    title="Salin teks catatan untuk dikirim lewat WhatsApp"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Salin utk WA</span>
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {DESIGNER_NOTE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setDesignPreviewNote(preset.text)}
+                    className="px-2.5 py-1 rounded-full bg-white hover:bg-[#14191F] hover:text-white border border-[#DDD5C7] text-[10px] font-bold text-[#3E5161] transition-colors"
+                  >
+                    + {preset.label}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={3}
                 value={designPreviewNote}
                 onChange={(e) => setDesignPreviewNote(e.target.value)}
-                placeholder="cth: Rute & pace sudah sesuai screenshot, mohon cek ejaan nama ya!"
+                placeholder="cth: Rute & pace sudah sesuai screenshot, mohon cek ejaan nama ya! (Atau klik preset draft di atas)"
                 className="w-full px-3 py-2 rounded-xl bg-white border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
               />
             </div>
