@@ -39,9 +39,18 @@ export async function POST(request: Request) {
 
     // 3. Resolve Variation & Price
     const variations = await getStravaVariations();
-    const normalizedId = normalizeVariationId(variationId);
+    const rawVarId = String(variationId || '').trim();
+    const rawVarLower = rawVarId.toLowerCase();
+    const normalizedId = normalizeVariationId(rawVarId);
     const variation =
-      variations.find((v) => normalizeVariationId(v.id) === normalizedId) || variations[0];
+      variations.find(
+        (v) =>
+          v.id === rawVarId ||
+          v.id.toLowerCase() === rawVarLower ||
+          v.name.toLowerCase() === rawVarLower
+      ) ||
+      variations.find((v) => normalizeVariationId(v.id) === normalizedId) ||
+      variations[0];
 
     const price = variation.price;
     const total = price + shippingFee;

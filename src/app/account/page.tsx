@@ -1,0 +1,547 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import Navbar from '@/components/storefront/Navbar';
+import Footer from '@/components/storefront/Footer';
+import { formatRupiah } from '@/lib/utils';
+import { supabase } from '@/lib/supabase';
+import {
+  Package,
+  Clock,
+  CheckCircle2,
+  CreditCard,
+  LogOut,
+  ShieldCheck,
+  ExternalLink,
+  Truck,
+  User,
+  RefreshCw,
+  ArrowRight,
+  Loader2,
+  Save,
+} from 'lucide-react';
+
+interface AccountUser {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  isAdmin: boolean;
+  role: string;
+}
+
+interface CustomerOrderItem {
+  id: string;
+  orderNumber: string;
+  type: 'PREORDER' | 'STORE';
+  title: string;
+  variationName: string;
+  qty: number;
+  total: number;
+  paymentStatus: 'LUNAS' | 'PENDING' | 'BATAL';
+  orderStatus: string;
+  paymentUrl: string;
+  trackingNumber: string;
+  courier: string;
+  estimatedDate: string;
+  stravaUrl: string;
+  keychainName: string;
+  createdAt: string;
+}
+
+interface OrdersSummary {
+  totalOrders: number;
+  pendingPayment: number;
+  inProgress: number;
+  completed: number;
+  totalSpent: number;
+}
+
+export default function CustomerAccountDashboardPage() {
+  const router = useRouter();
+  const [user, setUser] = useState<AccountUser | null>(null);
+  const [orders, setOrders] = useState<CustomerOrderItem[]>([]);
+  const [summary, setSummary] = useState<OrdersSummary>({
+    totalOrders: 0,
+    pendingPayment: 0,
+    inProgress: 0,
+    completed: 0,
+    totalSpent: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [activeTab, setActiveTab] = useState<'ORDERS' | 'PROFILE'>('ORDERS');
+  const [orderFilter, setOrderFilter] = useState<'ALL' | 'PENDING' | 'PROGRESS' | 'DONE'>('ALL');
+
+  // Profile edit form
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editNewPassword, setEditNewPassword] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMsg, setProfileMsg] = useState('');
+
+  const loadDashboard = async (silent = false) => {
+    if (!silent) setLoading(true);
+    else setRefreshing(true);
+
+    try {
+      const sessRes = await fetch('/api/account/session', { cache: 'no-store' });
+      const sessJson = await sessRes.json();
+      if (!sessJson.authenticated || !sessJson.user) {
+        router.replace('/login');
+        return;
+      }
+
+      setUser(sessJson.user);
+      setEditName(sessJson.user.name || '');
+      setEditPhone(sessJson.user.phone || '');
+
+      const ordRes = await fetch('/api/account/orders', { cache: 'no-store' });
+      const ordJson = await ordRes.json();
+      if (ordJson.success && ordJson.data) {
+        setOrders(ordJson.data.orders || []);
+        setSummary(ordJson.data.summary || summary);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    loadDashboard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const filteredOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (orderFilter === 'PENDING') return o.paymentStatus === 'PENDING';
+      if (orderFilter === 'PROGRESS')
+        return (
+          o.paymentStatus === 'LUNAS' &&
+          !['Selesai', 'DELIVERED', 'Dikirim', 'SHIPPED', 'Batal'].includes(o.orderStatus)
+        );
+      if (orderFilter === 'DONE')
+        return ['Selesai', 'DELIVERED', 'Dikirim', 'SHIPPED'].includes(o.orderStatus);
+      return true;
+    });
+  }, [orders, orderFilter]);
+
+  const handleLogout = async () => {
+    await fetch('/api/account/session', { method: 'DELETE' }).catch(() => {});
+    if (supabase) await supabase.auth.signOut().catch(() => {});
+    router.replace('/login');
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    setProfileMsg('');
+    try {
+      const res = await fetch('/api/account/session', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editName,
+          phone: editPhone,
+          ...(editNewPassword.trim() ? { newPassword: editNewPassword.trim() } : {}),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setProfileMsg(json.error || 'Gagal menyimpan profil.');
+      } else {
+        setProfileMsg('Profil berhasil diperbarui! Menyinkronkan pesanan kamu...');
+        setEditNewPassword('');
+        await loadDashboard(true);
+      }
+    } catch {
+      setProfileMsg('Gagal terhubung ke server.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  if (loading || !user) {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#F8F6F1]">
+        <Navbar />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center space-y-3">
+            <Loader2 className="w-7 h-7 animate-spin text-[#5C7489] mx-auto" />
+            <p className="text-xs text-[#6C7E8E] font-medium">Memuat dashboard akun kamu...</p>
+          </div>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F8F6F1] text-[#14191F]">
+      <Navbar />
+
+      <main className="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-10 space-y-8">
+        {/* Top User Banner */}
+        <div className="bg-white rounded-3xl border border-[#ECE6DC] p-6 sm:p-8 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] uppercase tracking-widest font-bold text-[#5C7489]">
+                Dashboard Pelanggan
+              </span>
+              {user.isAdmin && (
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#14191F] text-white">
+                  {user.role}
+                </span>
+              )}
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black text-[#14191F] tracking-tight">
+              Halo, {user.name}
+            </h1>
+            <p className="text-xs text-[#6C7E8E]">
+              {user.email} {user.phone ? `• ${user.phone}` : ''}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {user.isAdmin && (
+              <Link
+                href="/admin"
+                className="px-4 py-2.5 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-xs"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>Kelola Toko (Admin)</span>
+              </Link>
+            )}
+
+            <button
+              type="button"
+              onClick={() => loadDashboard(true)}
+              disabled={refreshing}
+              className="px-3.5 py-2.5 rounded-full bg-[#FAF8F5] hover:bg-[#EFE9DF] border border-[#DDD5C7] text-xs font-semibold text-[#14191F] inline-flex items-center gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-3.5 py-2.5 rounded-full bg-white hover:bg-red-50 border border-red-200 text-xs font-semibold text-red-600 inline-flex items-center gap-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Keluar</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Summary KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white p-5 rounded-2xl border border-[#ECE6DC] shadow-2xs">
+            <div className="flex items-center justify-between text-[#7A8B99] mb-1">
+              <span className="text-xs font-semibold">Total Pesanan</span>
+              <Package className="w-4 h-4 text-[#5C7489]" />
+            </div>
+            <div className="text-2xl font-black text-[#14191F] font-mono">
+              {summary.totalOrders}
+            </div>
+            <span className="text-[11px] text-[#7A8B99]">PO &amp; Pesanan Toko</span>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl border border-[#ECE6DC] shadow-2xs">
+            <div className="flex items-center justify-between text-[#7A8B99] mb-1">
+              <span className="text-xs font-semibold">Diproses / Cetak</span>
+              <Clock className="w-4 h-4 text-blue-600" />
+            </div>
+            <div className="text-2xl font-black text-[#14191F] font-mono">
+              {summary.inProgress}
+            </div>
+            <span className="text-[11px] text-[#5C7489]">Sedang dikerjakan studio</span>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl border border-amber-200/80 shadow-2xs">
+            <div className="flex items-center justify-between text-amber-800 mb-1">
+              <span className="text-xs font-semibold">Menunggu Bayar</span>
+              <CreditCard className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="text-2xl font-black text-amber-700 font-mono">
+              {summary.pendingPayment}
+            </div>
+            <span className="text-[11px] text-amber-700">Segera selesaikan tagihan</span>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl border border-emerald-200/80 shadow-2xs">
+            <div className="flex items-center justify-between text-emerald-800 mb-1">
+              <span className="text-xs font-semibold">Total Belanja (Lunas)</span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            </div>
+            <div className="text-xl sm:text-2xl font-black text-emerald-800 font-mono">
+              {formatRupiah(summary.totalSpent)}
+            </div>
+            <span className="text-[11px] text-emerald-700">{summary.completed} pesanan selesai</span>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex items-center gap-2 border-b border-[#ECE6DC] pb-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('ORDERS')}
+            className={`px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+              activeTab === 'ORDERS'
+                ? 'bg-[#14191F] text-white'
+                : 'bg-white text-[#556473] border border-[#ECE6DC] hover:bg-[#FAF8F5]'
+            }`}
+          >
+            <Package className="w-3.5 h-3.5" />
+            <span>Pesanan Saya ({orders.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('PROFILE')}
+            className={`px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+              activeTab === 'PROFILE'
+                ? 'bg-[#14191F] text-white'
+                : 'bg-white text-[#556473] border border-[#ECE6DC] hover:bg-[#FAF8F5]'
+            }`}
+          >
+            <User className="w-3.5 h-3.5" />
+            <span>Profil &amp; Sinkron WA</span>
+          </button>
+        </div>
+
+        {/* TAB 1: ORDERS LIST */}
+        {activeTab === 'ORDERS' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { key: 'ALL', label: 'Semua' },
+                  { key: 'PENDING', label: 'Menunggu Bayar' },
+                  { key: 'PROGRESS', label: 'Diproses / Cetak' },
+                  { key: 'DONE', label: 'Dikirim / Selesai' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setOrderFilter(f.key)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                    orderFilter === f.key
+                      ? 'bg-[#5C7489] text-white'
+                      : 'bg-white border border-[#ECE6DC] text-[#556473] hover:bg-[#FAF8F5]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredOrders.length === 0 ? (
+              <div className="bg-white rounded-3xl border border-[#ECE6DC] p-10 text-center space-y-4">
+                <Package className="w-10 h-10 text-[#C5D5E2] mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="text-base font-bold text-[#14191F]">
+                    Belum ada pesanan di kategori ini
+                  </h3>
+                  <p className="text-xs text-[#6C7E8E] max-w-md mx-auto">
+                    Pesanan otomatis muncul jika kamu checkout dengan email <strong>{user.email}</strong>.
+                    Jika sebelumnya pesan pakai email lain, tambahkan nomor WhatsApp kamu di tab{' '}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('PROFILE')}
+                      className="text-[#5C7489] font-bold underline"
+                    >
+                      Profil &amp; Sinkron WA
+                    </button>
+                    .
+                  </p>
+                </div>
+                <Link
+                  href="/preorder/keychain-strava"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-bold transition-colors"
+                >
+                  <span>Pesan Keychain Custom 3D</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                {filteredOrders.map((o) => (
+                  <div
+                    key={o.id}
+                    className="bg-white rounded-3xl border border-[#ECE6DC] p-5 sm:p-6 shadow-2xs space-y-4"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F0EBE3]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-black text-[#14191F]">
+                          #{o.orderNumber}
+                        </span>
+                        <span className="text-[11px] text-[#7A8B99]">
+                          {new Date(o.createdAt).toLocaleDateString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EDF3F7] text-[#3E5161]">
+                          {o.type === 'PREORDER' ? 'Pre-Order 3D' : 'Pesanan Toko'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                            o.paymentStatus === 'LUNAS'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : o.paymentStatus === 'BATAL'
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {o.paymentStatus === 'LUNAS'
+                            ? 'Lunas'
+                            : o.paymentStatus === 'BATAL'
+                            ? 'Dibatalkan'
+                            : 'Menunggu Pembayaran'}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-[#FAF8F5] border border-[#DDD5C7] text-[#14191F]">
+                          {o.orderStatus}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <h3 className="text-sm sm:text-base font-bold text-[#14191F]">{o.title}</h3>
+                        <p className="text-xs text-[#6C7E8E]">
+                          Qty: <strong>{o.qty}</strong>
+                          {o.keychainName ? ` • Nama cetak: ${o.keychainName}` : ''}
+                        </p>
+                        {(o.trackingNumber || o.courier) && (
+                          <div className="inline-flex items-center gap-1.5 text-xs text-[#5C7489] font-medium pt-1">
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>
+                              {o.courier || 'Ekspedisi'}
+                              {o.trackingNumber ? ` — Resi: ${o.trackingNumber}` : ''}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
+                        <div className="text-lg font-black text-[#14191F] font-mono">
+                          {formatRupiah(o.total)}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {o.paymentStatus === 'PENDING' && o.paymentUrl && (
+                            <a
+                              href={o.paymentUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-4 py-2 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                            >
+                              <span>Bayar Sekarang</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+                          <Link
+                            href={`/track?orderId=${encodeURIComponent(o.orderNumber)}`}
+                            className="px-4 py-2 rounded-full bg-[#FAF8F5] hover:bg-[#14191F] hover:text-white border border-[#DDD5C7] text-xs font-semibold text-[#14191F] transition-colors"
+                          >
+                            Lacak Detail
+                          </Link>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: PROFILE & WHATSAPP SYNC */}
+        {activeTab === 'PROFILE' && (
+          <form
+            onSubmit={handleSaveProfile}
+            className="bg-white rounded-3xl border border-[#ECE6DC] p-6 sm:p-8 shadow-xs max-w-xl space-y-4"
+          >
+            <div>
+              <h2 className="text-base font-black text-[#14191F]">Profil Akun &amp; Sinkronisasi</h2>
+              <p className="text-xs text-[#6C7E8E] mt-0.5">
+                Simpan nomor WhatsApp kamu di sini agar pesanan lama yang menggunakan nomor WA tersebut ikut tampil di dashboard.
+              </p>
+            </div>
+
+            {profileMsg && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+                {profileMsg}
+              </div>
+            )}
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-[#556473] mb-1">Email Akun</label>
+                <input
+                  type="email"
+                  disabled
+                  value={user.email}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F4F1EA] border border-[#ECE6DC] text-[#7A8B99]"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#556473] mb-1">Nama Lengkap</label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] focus:outline-none focus:border-[#5C7489]"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#556473] mb-1">Nomor WhatsApp</label>
+                <input
+                  type="tel"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  placeholder="0812xxxxxxxx"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] focus:outline-none focus:border-[#5C7489]"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-[#556473] mb-1">
+                  Password Baru (Opsional — kosongkan jika tidak diubah)
+                </label>
+                <input
+                  type="password"
+                  minLength={6}
+                  value={editNewPassword}
+                  onChange={(e) => setEditNewPassword(e.target.value)}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] focus:outline-none focus:border-[#5C7489]"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="px-6 py-2.5 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {savingProfile ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>Simpan Perubahan</span>
+            </button>
+          </form>
+        )}
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

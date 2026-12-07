@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Logo from '@/components/brand/Logo';
-import { Menu, X, ArrowUpRight } from 'lucide-react';
+import { Menu, X, ArrowUpRight, User } from 'lucide-react';
 import { Product, StoreSettings } from '@/types';
 import { getProductPreorderUrl } from '@/lib/preorderHelper';
 
@@ -15,6 +15,18 @@ interface NavbarProps {
 export default function Navbar({ storeSettings, featuredPreorder }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loadedSettings, setLoadedSettings] = useState<StoreSettings | undefined>(storeSettings);
+  const [accountUser, setAccountUser] = useState<{ name: string; isAdmin?: boolean } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/account/session', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.authenticated && data?.user) {
+          setAccountUser(data.user);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (storeSettings) {
@@ -99,7 +111,15 @@ export default function Navbar({ storeSettings, featuredPreorder }: NavbarProps)
           </Link>
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <Link
+            href={accountUser ? '/account' : '/login'}
+            className="hidden sm:inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-full bg-white hover:bg-[#FAF8F5] text-[#14191F] text-sm font-semibold border border-[#DDD5C7] transition-all whitespace-nowrap"
+          >
+            <User className="w-4 h-4 text-[#5C7489]" />
+            <span>{accountUser ? 'Akun Saya' : 'Masuk'}</span>
+          </Link>
+
           <Link
             href={poHref}
             className="hidden sm:inline-flex items-center justify-center gap-1.5 h-11 px-6 rounded-full bg-[#14191F] hover:bg-[#5C7489] text-white text-sm font-semibold transition-all whitespace-nowrap shadow-xs"
@@ -149,6 +169,13 @@ export default function Navbar({ storeSettings, featuredPreorder }: NavbarProps)
               className="py-2.5 px-3 rounded-xl hover:bg-[#ECE6DC]/50 transition-colors"
             >
               Lacak Pesanan
+            </Link>
+            <Link
+              href={accountUser ? '/account' : '/login'}
+              onClick={() => setMobileMenuOpen(false)}
+              className="py-2.5 px-3 rounded-xl hover:bg-[#ECE6DC]/50 transition-colors font-semibold text-[#5C7489]"
+            >
+              {accountUser ? 'Dashboard Akun Saya' : 'Masuk / Daftar Akun'}
             </Link>
             <Link
               href="/faq"

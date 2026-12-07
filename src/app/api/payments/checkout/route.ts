@@ -239,14 +239,18 @@ export async function POST(request: Request) {
     // FLOW B: STRAVA 3D KEYCHAIN PRE-ORDER (Batch 2 with Region & 3 Variations)
     // =========================================================================
     const variations = await getStravaVariations();
-    const normVarId = normalizeVariationId(variationId);
+    const rawVarId = String(variationId || '').trim();
+    const rawVarLower = rawVarId.toLowerCase();
+    const normVarId = normalizeVariationId(rawVarId);
     const variation =
       variations.find(
         (v) =>
-          v.id === variationId ||
-          v.name === variationId ||
-          normalizeVariationId(v.id) === normVarId
-      ) || variations[0];
+          v.id === rawVarId ||
+          v.id.toLowerCase() === rawVarLower ||
+          v.name.toLowerCase() === rawVarLower
+      ) ||
+      variations.find((v) => normalizeVariationId(v.id) === normVarId) ||
+      variations[0];
 
     const validRegion: ClickyShippingRegion =
       shippingRegion === 'Luar Jabodetabek' ? 'Luar Jabodetabek' : 'Jabodetabek';
@@ -385,13 +389,13 @@ export async function POST(request: Request) {
       },
     ];
 
-    if (shippingFee > 0) {
+    if (effectiveShippingFee > 0) {
       checkoutItems.push({
         id: 'SHIPPING',
         name: `Ongkos Kirim (${validRegion})`,
         description: `Ongkos Kirim (${validRegion})`,
         quantity: 1,
-        price: shippingFee,
+        price: effectiveShippingFee,
       });
     }
 

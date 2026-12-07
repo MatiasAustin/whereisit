@@ -28,14 +28,24 @@ export const CLICKY_PAYMENT_LINKS: Record<string, Record<ClickyShippingRegion, s
 // Aliases for variation IDs for complete backward compatibility
 export function normalizeVariationId(rawId: string): string {
   const lower = (rawId || '').toLowerCase().trim();
+  if (!lower) return 'var-57x94';
+  if (lower.includes('slot-kosong') || lower.includes('slot kosong')) {
+    return 'var-slot-kosong';
+  }
+  if (lower.includes('brizzi')) {
+    return 'var-brizzi';
+  }
   if (lower.includes('emoney') || lower === 'var-emoney' || lower === 'e-money') {
     return 'var-emoney';
   }
   if (lower.includes('flazz') || lower === 'var-flazz') {
     return 'var-flazz';
   }
-  // Default to base variation (Keychain Only / Tanpa Kartu)
-  return 'var-57x94';
+  if (lower === 'var-57x94' || lower.includes('tanpa kartu') || lower.includes('keychain only')) {
+    return 'var-57x94';
+  }
+  // Preserve any custom variant IDs created from Admin instead of collapsing to var-57x94
+  return lower;
 }
 
 export function getClickyPaymentLink(
