@@ -3,6 +3,7 @@ import { generateOrderId } from '@/lib/mayar';
 import { createPaymentCheckout, PAYMENT_GATEWAY_CATALOG } from '@/lib/paymentGateway';
 import { CLICKY_SHIPPING_RATES, ClickyShippingRegion, normalizeVariationId } from '@/lib/clicky';
 import { ensureCustomerAccountFromOrder } from '@/lib/customerAuth';
+import { sendOrderConfirmationEmail } from '@/lib/orderEmail';
 import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
 import {
   createStravaOrder,
@@ -230,6 +231,18 @@ export async function POST(request: Request) {
         phone: order.customer.phone,
       });
 
+      sendOrderConfirmationEmail({
+        toEmail: order.customer.email,
+        customerName: order.customer.fullName,
+        orderNumber: order.orderNumber,
+        itemTitle: items[0]?.productName || 'Pesanan WhereIsIt Studio',
+        itemPrice: computedSubtotal,
+        shippingFee: computedShipping,
+        total,
+        paymentStatus: 'PENDING',
+        paymentUrl: paymentRes.paymentUrl,
+      }).catch(() => {});
+
       return NextResponse.json({
         success: true,
         orderId: order.orderNumber,
@@ -391,6 +404,17 @@ export async function POST(request: Request) {
       phone: newOrder.customer.phone,
     });
 
+    sendOrderConfirmationEmail({
+      toEmail: newOrder.customer.email,
+      customerName: newOrder.customer.fullName,
+      orderNumber: newOrder.orderNumber,
+      itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
+      itemPrice: price,
+      shippingFee: effectiveShippingFee,
+      total,
+      paymentStatus: 'PENDING',
+    }).catch(() => {});
+
     const checkoutItems = [
       {
         id: variation.id,
@@ -458,6 +482,17 @@ export async function POST(request: Request) {
       email: newOrder.customer.email,
       phone: newOrder.customer.phone,
     });
+
+    sendOrderConfirmationEmail({
+      toEmail: newOrder.customer.email,
+      customerName: newOrder.customer.fullName,
+      orderNumber: newOrder.orderNumber,
+      itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
+      itemPrice: price,
+      shippingFee: effectiveShippingFee,
+      total,
+      paymentStatus: 'PENDING',
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

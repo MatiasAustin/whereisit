@@ -116,6 +116,7 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
         { name: 'Payment Gateways', href: '/admin/settings/payments' },
         { name: 'Profil Toko', href: '/admin/settings/store' },
         { name: 'Tim & Akses Admin', href: '/admin/settings/team' },
+        { name: 'Email Notifikasi', href: '/admin/marketing/email' },
         { name: 'Kurir & Ongkir', href: '/admin/settings/shipping' },
         { name: 'Database Supabase', href: '/admin/settings/database' },
       ],
