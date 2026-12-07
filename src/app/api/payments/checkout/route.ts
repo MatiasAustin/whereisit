@@ -231,31 +231,32 @@ export async function POST(request: Request) {
         phone: order.customer.phone,
       });
 
-      sendOrderConfirmationEmail({
-        toEmail: order.customer.email,
-        customerName: order.customer.fullName,
-        orderNumber: order.orderNumber,
-        itemTitle: items[0]?.productName || 'Pesanan WhereIsIt Studio',
-        itemPrice: computedSubtotal,
-        shippingFee: computedShipping,
-        total,
-        paymentStatus: 'PENDING',
-        paymentUrl: paymentRes.paymentUrl,
-      }).catch(() => {});
-
-      sendNewOrderAdminAlertEmail({
-        orderNumber: order.orderNumber,
-        orderType: 'STORE',
-        eventType: 'NEW_ORDER',
-        customerName: order.customer.fullName,
-        customerEmail: order.customer.email,
-        customerPhone: order.customer.phone,
-        city: order.customer.city,
-        itemTitle: items[0]?.productName || 'Pesanan WhereIsIt Studio',
-        itemPrice: computedSubtotal,
-        shippingFee: computedShipping,
-        total,
-      }).catch(() => {});
+      await Promise.allSettled([
+        sendOrderConfirmationEmail({
+          toEmail: order.customer.email,
+          customerName: order.customer.fullName,
+          orderNumber: order.orderNumber,
+          itemTitle: items[0]?.productName || 'Pesanan WhereIsIt Studio',
+          itemPrice: computedSubtotal,
+          shippingFee: computedShipping,
+          total,
+          paymentStatus: 'PENDING',
+          paymentUrl: paymentRes.paymentUrl,
+        }).catch(() => {}),
+        sendNewOrderAdminAlertEmail({
+          orderNumber: order.orderNumber,
+          orderType: 'STORE',
+          eventType: 'NEW_ORDER',
+          customerName: order.customer.fullName,
+          customerEmail: order.customer.email,
+          customerPhone: order.customer.phone,
+          city: order.customer.city,
+          itemTitle: items[0]?.productName || 'Pesanan WhereIsIt Studio',
+          itemPrice: computedSubtotal,
+          shippingFee: computedShipping,
+          total,
+        }).catch(() => {}),
+      ]);
 
       return NextResponse.json({
         success: true,
@@ -438,33 +439,6 @@ export async function POST(request: Request) {
       phone: newOrder.customer.phone,
     });
 
-    sendOrderConfirmationEmail({
-      toEmail: newOrder.customer.email,
-      customerName: newOrder.customer.fullName,
-      orderNumber: newOrder.orderNumber,
-      itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
-      itemPrice: price,
-      shippingFee: effectiveShippingFee,
-      total,
-      paymentStatus: 'PENDING',
-    }).catch(() => {});
-
-    sendNewOrderAdminAlertEmail({
-      orderNumber: newOrder.orderNumber,
-      orderType: 'PREORDER',
-      eventType: 'NEW_ORDER',
-      customerName: newOrder.customer.fullName,
-      customerEmail: newOrder.customer.email,
-      customerPhone: newOrder.customer.phone,
-      city: newOrder.customer.city,
-      itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
-      itemPrice: price,
-      shippingFee: effectiveShippingFee,
-      total,
-      stravaUrl: newOrder.stravaData?.stravaUrl,
-      notes: newOrder.customer.notes,
-    }).catch(() => {});
-
     const checkoutItems = [
       {
         id: variation.id,
@@ -533,32 +507,34 @@ export async function POST(request: Request) {
       phone: newOrder.customer.phone,
     });
 
-    sendOrderConfirmationEmail({
-      toEmail: newOrder.customer.email,
-      customerName: newOrder.customer.fullName,
-      orderNumber: newOrder.orderNumber,
-      itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
-      itemPrice: price,
-      shippingFee: effectiveShippingFee,
-      total,
-      paymentStatus: 'PENDING',
-    }).catch(() => {});
-
-    sendNewOrderAdminAlertEmail({
-      orderNumber: newOrder.orderNumber,
-      orderType: 'PREORDER',
-      eventType: 'NEW_ORDER',
-      customerName: newOrder.customer.fullName,
-      customerEmail: newOrder.customer.email,
-      customerPhone: newOrder.customer.phone,
-      city: newOrder.customer.city,
-      itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
-      itemPrice: price,
-      shippingFee: effectiveShippingFee,
-      total,
-      stravaUrl: newOrder.stravaData?.stravaUrl,
-      notes: newOrder.customer.notes,
-    }).catch(() => {});
+    await Promise.allSettled([
+      sendOrderConfirmationEmail({
+        toEmail: newOrder.customer.email,
+        customerName: newOrder.customer.fullName,
+        orderNumber: newOrder.orderNumber,
+        itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
+        itemPrice: price,
+        shippingFee: effectiveShippingFee,
+        total,
+        paymentStatus: 'PENDING',
+        paymentUrl: paymentRes.paymentUrl,
+      }).catch(() => {}),
+      sendNewOrderAdminAlertEmail({
+        orderNumber: newOrder.orderNumber,
+        orderType: 'PREORDER',
+        eventType: 'NEW_ORDER',
+        customerName: newOrder.customer.fullName,
+        customerEmail: newOrder.customer.email,
+        customerPhone: newOrder.customer.phone,
+        city: newOrder.customer.city,
+        itemTitle: `Keychain Custom Strava — ${newOrder.variationName}`,
+        itemPrice: price,
+        shippingFee: effectiveShippingFee,
+        total,
+        stravaUrl: newOrder.stravaData?.stravaUrl,
+        notes: newOrder.customer.notes,
+      }).catch(() => {}),
+    ]);
 
     return NextResponse.json({
       success: true,

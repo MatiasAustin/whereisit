@@ -911,7 +911,8 @@ export async function updateOrderStatus(
   id: string,
   status: Order['orderStatus'],
   paymentStatus?: Order['paymentStatus'],
-  paymentDetails?: Order['paymentDetails']
+  paymentDetails?: Order['paymentDetails'],
+  skipStatusEmail: boolean = false
 ): Promise<boolean> {
   let updatedInSupabase = false;
   const prevOrder = await getOrderById(id).catch(() => undefined);
@@ -939,27 +940,32 @@ export async function updateOrderStatus(
   }
 
   const targetOrder = prevOrder || order;
-  if (targetOrder && prevOrder?.orderStatus !== status && status !== 'PENDING') {
+  if (!skipStatusEmail && targetOrder && prevOrder?.orderStatus !== status && status !== 'PENDING') {
     const copy = getStatusCopy(status, '', targetOrder.shippingCarrier);
-    pushCustomerNotification({
-      email: targetOrder.customer?.email,
-      phone: targetOrder.customer?.phone,
-      orderNumber: targetOrder.orderNumber || targetOrder.id,
-      status,
-      courier: targetOrder.shippingCarrier,
-    }).catch(() => {});
-    if (targetOrder.customer?.email) {
-      sendOrderStatusUpdateEmail({
-        toEmail: targetOrder.customer.email,
-        customerName: targetOrder.customer.fullName || 'Pelanggan WhereIsIt',
+    const sideEffects: Promise<unknown>[] = [
+      pushCustomerNotification({
+        email: targetOrder.customer?.email,
+        phone: targetOrder.customer?.phone,
         orderNumber: targetOrder.orderNumber || targetOrder.id,
-        itemTitle: targetOrder.items?.[0]?.productName || 'Pesanan WhereIsIt Studio',
-        statusLabel: status,
-        headline: copy.title,
-        description: copy.message,
+        status,
         courier: targetOrder.shippingCarrier,
-      }).catch(() => {});
+      }).catch(() => {}),
+    ];
+    if (targetOrder.customer?.email) {
+      sideEffects.push(
+        sendOrderStatusUpdateEmail({
+          toEmail: targetOrder.customer.email,
+          customerName: targetOrder.customer.fullName || 'Pelanggan WhereIsIt',
+          orderNumber: targetOrder.orderNumber || targetOrder.id,
+          itemTitle: targetOrder.items?.[0]?.productName || 'Pesanan WhereIsIt Studio',
+          statusLabel: status,
+          headline: copy.title,
+          description: copy.message,
+          courier: targetOrder.shippingCarrier,
+        }).catch(() => {})
+      );
     }
+    await Promise.allSettled(sideEffects);
   }
 
   return order ? true : updatedInSupabase;

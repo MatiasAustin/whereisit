@@ -138,48 +138,56 @@ export async function syncPendingOrdersWithMayar(force = false): Promise<number>
           so.stravaData?.stravaUrl || (so.customer?.notes && /strava/i.test(so.customer.notes))
             ? 'Proses Desain'
             : 'Dibayar — Data Belum Lengkap';
-        await updateStravaOrderStatus(so.id, nextStatus, {
-          total: so.total,
-          shippingFee: so.shippingFee,
-          paymentStatus: 'Lunas',
-          paymentVerified: true,
-          paymentVerifiedAt: new Date().toISOString(),
-          paymentDetails: {
-            ...so.paymentDetails,
-            provider: 'mayar',
+        await updateStravaOrderStatus(
+          so.id,
+          nextStatus,
+          {
+            total: so.total,
+            shippingFee: so.shippingFee,
             paymentStatus: 'Lunas',
             paymentVerified: true,
             paymentVerifiedAt: new Date().toISOString(),
-            transactionId: matched.id,
-            mayarTransactionId: matched.id,
-            paidAt: new Date().toISOString(),
-            channel: matched.paymentMethod || 'MAYAR',
+            paymentDetails: {
+              ...so.paymentDetails,
+              provider: 'mayar',
+              paymentStatus: 'Lunas',
+              paymentVerified: true,
+              paymentVerifiedAt: new Date().toISOString(),
+              transactionId: matched.id,
+              mayarTransactionId: matched.id,
+              paidAt: new Date().toISOString(),
+              channel: matched.paymentMethod || 'MAYAR',
+            },
           },
-        });
-        sendOrderConfirmationEmail({
-          toEmail: so.customer.email,
-          customerName: so.customer.fullName,
-          orderNumber: so.orderNumber || so.id,
-          itemTitle: `Keychain Custom Strava — ${so.variationName}`,
-          itemPrice: Number(so.price || 0),
-          shippingFee: Number(so.shippingFee || 0),
-          total: Number(so.total || so.price || 0),
-          paymentStatus: 'LUNAS',
-        }).catch(() => {});
-        sendNewOrderAdminAlertEmail({
-          orderNumber: so.orderNumber || so.id,
-          orderType: 'PREORDER',
-          eventType: 'PAYMENT_CONFIRMED',
-          customerName: so.customer.fullName,
-          customerEmail: so.customer.email,
-          customerPhone: so.customer.phone,
-          city: so.customer.city,
-          itemTitle: `Keychain Custom Strava — ${so.variationName}`,
-          itemPrice: Number(so.price || 0),
-          shippingFee: Number(so.shippingFee || 0),
-          total: Number(so.total || so.price || 0),
-          stravaUrl: so.stravaData?.stravaUrl,
-        }).catch(() => {});
+          true,
+          true // skipStatusEmail: avoid duplicate email with sendOrderConfirmationEmail below
+        );
+        await Promise.allSettled([
+          sendOrderConfirmationEmail({
+            toEmail: so.customer.email,
+            customerName: so.customer.fullName,
+            orderNumber: so.orderNumber || so.id,
+            itemTitle: `Keychain Custom Strava — ${so.variationName}`,
+            itemPrice: Number(so.price || 0),
+            shippingFee: Number(so.shippingFee || 0),
+            total: Number(so.total || so.price || 0),
+            paymentStatus: 'LUNAS',
+          }).catch(() => {}),
+          sendNewOrderAdminAlertEmail({
+            orderNumber: so.orderNumber || so.id,
+            orderType: 'PREORDER',
+            eventType: 'PAYMENT_CONFIRMED',
+            customerName: so.customer.fullName,
+            customerEmail: so.customer.email,
+            customerPhone: so.customer.phone,
+            city: so.customer.city,
+            itemTitle: `Keychain Custom Strava — ${so.variationName}`,
+            itemPrice: Number(so.price || 0),
+            shippingFee: Number(so.shippingFee || 0),
+            total: Number(so.total || so.price || 0),
+            stravaUrl: so.stravaData?.stravaUrl,
+          }).catch(() => {}),
+        ]);
         updatedCount++;
       }
     }
