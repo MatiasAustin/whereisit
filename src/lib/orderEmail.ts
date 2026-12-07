@@ -488,7 +488,7 @@ export async function sendOrderStatusUpdateEmail(
 export interface AdminOrderAlertPayload {
   orderNumber: string;
   orderType: 'PREORDER' | 'STORE';
-  eventType: 'NEW_ORDER' | 'PAYMENT_CONFIRMED';
+  eventType: 'NEW_ORDER' | 'PAYMENT_CONFIRMED' | 'DATA_REVISED';
   customerName: string;
   customerEmail?: string;
   customerPhone?: string;
@@ -524,13 +524,20 @@ export async function sendNewOrderAdminAlertEmail(
     }
 
     const isPaid = payload.eventType === 'PAYMENT_CONFIRMED';
-    const subject = isPaid
+    const isRevised = payload.eventType === 'DATA_REVISED';
+    const subject = isRevised
+      ? `📝 [REVISI DATA DITERIMA] Pesanan #${payload.orderNumber} — ${payload.customerName}`
+      : isPaid
       ? `💰 [LUNAS] Pesanan #${payload.orderNumber} — ${payload.customerName} (${formatIdr(payload.total)})`
       : `🛒 [Order Baru] #${payload.orderNumber} — ${payload.customerName} (${formatIdr(payload.total)})`;
 
-    const badgeBg = isPaid ? '#DCFCE7' : '#FEF3C7';
-    const badgeColor = isPaid ? '#166534' : '#92400E';
-    const badgeText = isPaid ? 'PEMBAYARAN LUNAS — SIAP PROSES' : 'CHECKOUT BARU — MENUNGGU BAYAR';
+    const badgeBg = isRevised ? '#EDF3F7' : isPaid ? '#DCFCE7' : '#FEF3C7';
+    const badgeColor = isRevised ? '#3E5161' : isPaid ? '#166534' : '#92400E';
+    const badgeText = isRevised
+      ? 'REVISI DATA / LOGO DITERIMA — SIAP LANJUT DESAIN'
+      : isPaid
+      ? 'PEMBAYARAN LUNAS — SIAP PROSES'
+      : 'CHECKOUT BARU — MENUNGGU BAYAR';
 
     const waDigits = String(payload.customerPhone || '').replace(/\D/g, '');
     const waFormatted = waDigits
@@ -542,7 +549,23 @@ export async function sendNewOrderAdminAlertEmail(
       : '';
     const waLink = waFormatted ? `https://wa.me/${waFormatted}` : '';
 
-    const adminOrdersUrl = `${SITE_URL}/admin/orders`;
+    const adminOrdersUrl = isRevised ? `${SITE_URL}/admin/production` : `${SITE_URL}/admin/orders`;
+    const adminCtaLabel = isRevised ? 'Buka Production Board & Cek Data' : 'Buka Admin Orders &amp; Kelola';
+
+    const priceRowsHtml = isRevised
+      ? ''
+      : `<tr>
+              <td style="padding:5px 0;color:#6C7E8E;">Harga Item</td>
+              <td style="padding:5px 0;text-align:right;font-family:monospace;">${formatIdr(payload.itemPrice)}</td>
+            </tr>
+            <tr>
+              <td style="padding:5px 0;color:#6C7E8E;">Ongkos Kirim</td>
+              <td style="padding:5px 0;text-align:right;font-family:monospace;">${payload.shippingFee > 0 ? formatIdr(payload.shippingFee) : 'Gratis (Rp 0)'}</td>
+            </tr>
+            <tr>
+              <td style="padding:10px 0 0;border-top:1px solid #E5DFD4;font-weight:800;">Total Bayar (Mayar)</td>
+              <td style="padding:10px 0 0;border-top:1px solid #E5DFD4;text-align:right;font-family:monospace;font-size:16px;font-weight:900;color:#14191F;">${formatIdr(payload.total)}</td>
+            </tr>`;
 
     const html = `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F8F6F1;padding:28px 16px;color:#14191F;">
@@ -571,24 +594,14 @@ export async function sendNewOrderAdminAlertEmail(
               <td style="padding:5px 0;color:#6C7E8E;">Produk / Varian</td>
               <td style="padding:5px 0;text-align:right;font-weight:700;">${payload.itemTitle}</td>
             </tr>
-            <tr>
-              <td style="padding:5px 0;color:#6C7E8E;">Harga Item</td>
-              <td style="padding:5px 0;text-align:right;font-family:monospace;">${formatIdr(payload.itemPrice)}</td>
-            </tr>
-            <tr>
-              <td style="padding:5px 0;color:#6C7E8E;">Ongkos Kirim</td>
-              <td style="padding:5px 0;text-align:right;font-family:monospace;">${payload.shippingFee > 0 ? formatIdr(payload.shippingFee) : 'Gratis (Rp 0)'}</td>
-            </tr>
-            <tr>
-              <td style="padding:10px 0 0;border-top:1px solid #E5DFD4;font-weight:800;">Total Bayar (Mayar)</td>
-              <td style="padding:10px 0 0;border-top:1px solid #E5DFD4;text-align:right;font-family:monospace;font-size:16px;font-weight:900;color:#14191F;">${formatIdr(payload.total)}</td>
-            </tr>
+            ${priceRowsHtml}
           </table>
           ${payload.stravaUrl ? `<div style="margin-top:12px;padding:10px 12px;border-radius:12px;background:#FFFFFF;border:1px solid #DDD5C7;font-size:12px;"><strong>Link Strava:</strong> <a href="${payload.stravaUrl}" style="color:#5C7489;word-break:break-all;">${payload.stravaUrl}</a></div>` : ''}
+          ${isRevised && payload.notes ? `<div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:#FFFFFF;border:1px solid #DDD5C7;font-size:12px;color:#3E5161;"><strong>Detail Revisi:</strong><br/>${payload.notes}</div>` : ''}
         </div>
 
         <div style="padding:22px 28px;text-align:center;">
-          <a href="${adminOrdersUrl}" style="display:inline-block;padding:12px 28px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;">Buka Admin Orders &amp; Kelola</a>
+          <a href="${adminOrdersUrl}" style="display:inline-block;padding:12px 28px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:13px;">${adminCtaLabel}</a>
         </div>
       </div>
     </div>`;

@@ -203,10 +203,10 @@ export async function POST(request: Request) {
 
     // Notify all active admins via email that customer submitted the revision!
     await sendNewOrderAdminAlertEmail({
-      orderNumber: `${order.orderNumber || order.id} (REVISI DATA)`,
+      orderNumber: order.orderNumber || order.id,
       orderType: 'PREORDER',
-      eventType: 'PAYMENT_CONFIRMED',
-      customerName: `${order.customer.fullName} — Revisi Diterima`,
+      eventType: 'DATA_REVISED',
+      customerName: order.customer.fullName,
       customerEmail: order.customer.email,
       customerPhone: order.customer.phone,
       city: order.customer.city,
