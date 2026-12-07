@@ -12,6 +12,8 @@ import {
   Loader2,
   Power,
   Mail,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useToast } from '@/lib/toastContext';
 
@@ -57,6 +59,7 @@ export default function AdminTeamSettingsPage() {
 
   // Master password change
   const [masterPass, setMasterPass] = useState('');
+  const [showMasterPass, setShowMasterPass] = useState(false);
   const [savingMaster, setSavingMaster] = useState(false);
 
   const [copiedKey, setCopiedKey] = useState('');
@@ -461,15 +464,25 @@ export default function AdminTeamSettingsPage() {
             Mengubah password login utama (<code>admin</code> / <code>{defaultEmail}</code>). Disimpan terenkripsi di database.
           </p>
           <div className="flex gap-2">
-            <input
-              type="password"
-              minLength={6}
-              required
-              value={masterPass}
-              onChange={(e) => setMasterPass(e.target.value)}
-              placeholder="Password master baru (min. 6 karakter)"
-              className="flex-1 px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
-            />
+            <div className="relative flex-1">
+              <input
+                type={showMasterPass ? 'text' : 'password'}
+                minLength={6}
+                required
+                value={masterPass}
+                onChange={(e) => setMasterPass(e.target.value)}
+                placeholder="Password master baru (min. 6 karakter)"
+                className="w-full pl-3.5 pr-10 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowMasterPass((prev) => !prev)}
+                aria-label={showMasterPass ? 'Sembunyikan password' : 'Lihat password'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7A8B99] hover:text-[#14191F] p-1"
+              >
+                {showMasterPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             <button
               type="submit"
               disabled={savingMaster}

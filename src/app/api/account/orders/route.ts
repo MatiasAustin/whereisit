@@ -5,7 +5,12 @@ import {
   normalizePhoneDigits,
   verifyUserSessionToken,
 } from '@/lib/customerAuth';
-import { getOrders, getStravaOrders } from '@/lib/storage';
+import {
+  getOrders,
+  getStravaOrders,
+  updateOrderStatus,
+  updateStravaOrderStatus,
+} from '@/lib/storage';
 import { syncPendingOrdersWithMayar } from '@/lib/mayarSync';
 
 export const dynamic = 'force-dynamic';
@@ -147,6 +152,154 @@ export async function GET() {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || 'Gagal memuat riwayat pesanan.' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const cookieStore = await cookies();
+    const payload = verifyUserSessionToken(cookieStore.get('whereisit_user_session')?.value);
+    if (!payload) {
+      return NextResponse.json(
+        { success: false, error: 'Silakan login terlebih dahulu.' },
+        { status: 401 }
+      );
+    }
+
+    const body = await request.json();
+    const orderId = String(body.orderId || '').trim();
+    const orderType = String(body.orderType || '').toUpperCase();
+    const reason = String(body.reason || '').trim() || 'Dibatalkan oleh pembeli';
+
+    if (!orderId) {
+      return NextResponse.json(
+        { success: false, error: 'ID pesanan wajib diisi.' },
+        { status: 400 }
+      );
+    }
+
+    const [accounts, stravaOrders, storeOrders] = await Promise.all([
+      getCustomerAccounts(),
+      getStravaOrders(),
+      getOrders(),
+    ]);
+
+    const freshAccount = accounts.find(
+      (a) => a.email.trim().toLowerCase() === payload.email.trim().toLowerCase()
+    );
+    const userEmail = payload.email.trim().toLowerCase();
+    const userPhone = normalizePhoneDigits(freshAccount?.phone || payload.phone);
+
+    const matchesUser = (orderEmail?: string, orderPhone?: string) => {
+      if (orderEmail && orderEmail.trim().toLowerCase() === userEmail) return true;
+      if (userPhone && userPhone.length >= 9 && orderPhone) {
+        const normOrderPhone = normalizePhoneDigits(orderPhone);
+        if (normOrderPhone && normOrderPhone === userPhone) return true;
+      }
+      return false;
+    };
+
+    // Check Strava Pre-Order first
+    if (orderType === 'PREORDER' || !orderType) {
+      const targetStrava = stravaOrders.find(
+        (o) => o.id === orderId || o.orderNumber === orderId
+      );
+      if (targetStrava) {
+        if (!matchesUser(targetStrava.customer?.email, targetStrava.customer?.phone)) {
+          return NextResponse.json(
+            { success: false, error: 'Anda tidak memiliki akses ke pesanan ini.' },
+            { status: 403 }
+          );
+        }
+
+        const rawPay = String(targetStrava.paymentStatus || '').trim();
+        const isPaid =
+          rawPay === 'Lunas' ||
+          rawPay === 'PAID' ||
+          rawPay === 'VERIFIED' ||
+          Boolean(targetStrava.paymentVerified);
+
+        if (isPaid) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                'Pesanan yang sudah lunas tidak dapat dibatalkan mandiri. Silakan hubungi WhatsApp Admin.',
+            },
+            { status: 400 }
+          );
+        }
+
+        const existingNote = targetStrava.production?.adminNotes || '';
+        const cancelNote = `[Dibatalkan Pembeli ${new Date().toLocaleDateString('id-ID')}]: ${reason}`;
+        const result = await updateStravaOrderStatus(
+          targetStrava.id,
+          'Batal',
+          {
+            paymentStatus: 'Batal',
+            production: {
+              ...(targetStrava.production || {}),
+              adminNotes: existingNote ? `${existingNote}\n${cancelNote}` : cancelNote,
+            },
+          },
+          true
+        );
+
+        if (!result.success) {
+          return NextResponse.json(
+            { success: false, error: result.error || 'Gagal membatalkan pesanan.' },
+            { status: 400 }
+          );
+        }
+
+        return NextResponse.json({
+          success: true,
+          message: `Pesanan #${targetStrava.orderNumber || targetStrava.id} berhasil dibatalkan.`,
+        });
+      }
+    }
+
+    // Check Regular Store Order
+    const targetStore = storeOrders.find(
+      (o) => o.id === orderId || o.orderNumber === orderId
+    );
+    if (targetStore) {
+      if (!matchesUser(targetStore.customer?.email, targetStore.customer?.phone)) {
+        return NextResponse.json(
+          { success: false, error: 'Anda tidak memiliki akses ke pesanan ini.' },
+          { status: 403 }
+        );
+      }
+
+      const isPaid =
+        targetStore.paymentStatus === 'PAID' || targetStore.paymentStatus === 'VERIFIED';
+      if (isPaid) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              'Pesanan yang sudah lunas tidak dapat dibatalkan mandiri. Silakan hubungi WhatsApp Admin.',
+          },
+          { status: 400 }
+        );
+      }
+
+      await updateOrderStatus(targetStore.id, 'CANCELLED' as any, 'EXPIRED');
+      return NextResponse.json({
+        success: true,
+        message: `Pesanan #${targetStore.orderNumber || targetStore.id} berhasil dibatalkan.`,
+      });
+    }
+
+    return NextResponse.json(
+      { success: false, error: 'Pesanan tidak ditemukan.' },
+      { status: 404 }
+    );
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || 'Gagal membatalkan pesanan.' },
       { status: 500 }
     );
   }

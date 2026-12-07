@@ -21,6 +21,10 @@ import {
   ArrowRight,
   Loader2,
   Save,
+  XCircle,
+  X,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 interface AccountUser {
@@ -79,8 +83,15 @@ export default function CustomerAccountDashboardPage() {
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editNewPassword, setEditNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
+
+  // Cancel order modal state
+  const [cancelTarget, setCancelTarget] = useState<CustomerOrderItem | null>(null);
+  const [cancelReason, setCancelReason] = useState('Salah pilih varian');
+  const [cancelling, setCancelling] = useState(false);
+  const [actionBanner, setActionBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const loadDashboard = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -135,6 +146,38 @@ export default function CustomerAccountDashboardPage() {
     await fetch('/api/account/session', { method: 'DELETE' }).catch(() => {});
     if (supabase) await supabase.auth.signOut().catch(() => {});
     router.replace('/login');
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    setActionBanner(null);
+    try {
+      const res = await fetch('/api/account/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: cancelTarget.id,
+          orderType: cancelTarget.type,
+          reason: cancelReason.trim() || 'Dibatalkan oleh pembeli',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setActionBanner({ type: 'err', text: json.error || 'Gagal membatalkan pesanan.' });
+      } else {
+        setActionBanner({
+          type: 'ok',
+          text: json.message || `Pesanan #${cancelTarget.orderNumber} berhasil dibatalkan.`,
+        });
+        setCancelTarget(null);
+        await loadDashboard(true);
+      }
+    } catch {
+      setActionBanner({ type: 'err', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setCancelling(false);
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -317,6 +360,21 @@ export default function CustomerAccountDashboardPage() {
         {/* TAB 1: ORDERS LIST */}
         {activeTab === 'ORDERS' && (
           <div className="space-y-4">
+            {actionBanner && (
+              <div
+                className={`p-3.5 rounded-2xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+                  actionBanner.type === 'ok'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-red-50 border-red-200 text-red-700'
+                }`}
+              >
+                <span>{actionBanner.text}</span>
+                <button type="button" onClick={() => setActionBanner(null)}>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2">
               {(
                 [
@@ -437,7 +495,7 @@ export default function CustomerAccountDashboardPage() {
                         <div className="text-lg font-black text-[#14191F] font-mono">
                           {formatRupiah(o.total)}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                           {o.paymentStatus === 'PENDING' && o.paymentUrl && (
                             <a
                               href={o.paymentUrl}
@@ -448,6 +506,19 @@ export default function CustomerAccountDashboardPage() {
                               <span>Bayar Sekarang</span>
                               <ExternalLink className="w-3.5 h-3.5" />
                             </a>
+                          )}
+                          {o.paymentStatus === 'PENDING' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCancelTarget(o);
+                                setCancelReason('Salah pilih varian');
+                              }}
+                              className="px-3.5 py-2 rounded-full bg-white hover:bg-red-50 border border-red-200 text-xs font-semibold text-red-600 inline-flex items-center gap-1.5 transition-colors"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              <span>Batalkan</span>
+                            </button>
                           )}
                           <Link
                             href={`/track?orderId=${encodeURIComponent(o.orderNumber)}`}
@@ -518,14 +589,24 @@ export default function CustomerAccountDashboardPage() {
                 <label className="block font-semibold text-[#556473] mb-1">
                   Password Baru (Opsional — kosongkan jika tidak diubah)
                 </label>
-                <input
-                  type="password"
-                  minLength={6}
-                  value={editNewPassword}
-                  onChange={(e) => setEditNewPassword(e.target.value)}
-                  placeholder="Minimal 6 karakter"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] focus:outline-none focus:border-[#5C7489]"
-                />
+                <div className="relative">
+                  <input
+                    type={showNewPassword ? 'text' : 'password'}
+                    minLength={6}
+                    value={editNewPassword}
+                    onChange={(e) => setEditNewPassword(e.target.value)}
+                    placeholder="Minimal 6 karakter"
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] focus:outline-none focus:border-[#5C7489]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={showNewPassword ? 'Sembunyikan password' : 'Lihat password'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7A8B99] hover:text-[#14191F] p-1"
+                  >
+                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -540,6 +621,78 @@ export default function CustomerAccountDashboardPage() {
           </form>
         )}
       </main>
+
+      {/* Cancel Order Confirmation Modal */}
+      {cancelTarget && (
+        <div
+          data-lenis-prevent
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 border border-[#E5DFD4] shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black text-[#14191F]">Batalkan Pesanan?</h3>
+                <p className="text-xs text-[#6C7E8E] mt-0.5">
+                  Pesanan <strong className="font-mono">#{cancelTarget.orderNumber}</strong> ({cancelTarget.title}) akan dibatalkan.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="p-1.5 rounded-xl hover:bg-[#FAF8F5] text-[#7A8B99]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2 text-xs">
+              <label className="block font-semibold text-[#556473]">Alasan Pembatalan</label>
+              <div className="flex flex-wrap gap-1.5">
+                {['Salah pilih varian', 'Salah alamat / kurir', 'Ingin ubah pesanan', 'Berubah pikiran'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setCancelReason(preset)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                      cancelReason === preset
+                        ? 'bg-[#14191F] text-white border-[#14191F]'
+                        : 'bg-[#FAF8F5] text-[#556473] border-[#DDD5C7]'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Tulis alasan singkat..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setCancelTarget(null)}
+                className="px-4 py-2 rounded-xl border border-[#DDD5C7] text-xs font-semibold text-[#556473]"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={handleConfirmCancel}
+                className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {cancelling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />}
+                <span>{cancelling ? 'Membatalkan...' : 'Ya, Batalkan Pesanan'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>

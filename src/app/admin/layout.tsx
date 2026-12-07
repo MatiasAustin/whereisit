@@ -7,12 +7,13 @@ import { supabase } from '@/lib/supabase';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { AdminHeader } from '@/components/admin/AdminHeader';
 import { ToastProvider } from '@/lib/toastContext';
-import { Lock, KeyRound, User, ArrowLeft, Mail, CheckCircle2, Loader2 } from 'lucide-react';
+import { Lock, KeyRound, User, ArrowLeft, Mail, CheckCircle2, Loader2, Eye, EyeOff } from 'lucide-react';
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { isAdmin, isLoading: authLoading, login, loginWithSupabaseToken } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [loginSuccess, setLoginSuccess] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
@@ -315,13 +316,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     <div className="relative">
                       <KeyRound className="w-4 h-4 text-[#7A8B99] absolute left-4 top-1/2 -translate-y-1/2" />
                       <input
-                        type="password"
+                        type={showPassword ? 'text' : 'password'}
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Masukkan password admin"
-                        className="w-full h-11 pl-11 pr-4 rounded-2xl bg-[#FAF8F5] border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
+                        className="w-full h-11 pl-11 pr-11 rounded-2xl bg-[#FAF8F5] border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#7A8B99] hover:text-[#14191F] p-1"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
                     </div>
                   </div>
 
