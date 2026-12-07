@@ -157,6 +157,7 @@ export async function PATCH(request: Request) {
       'Baru',
       'Menunggu Pembayaran',
       'Dibayar — Data Belum Lengkap',
+      'Proses Desain',
       'Data Diterima — Menunggu Konfirmasi Desain',
       'Desain Dikonfirmasi',
       'Antri Produksi',
