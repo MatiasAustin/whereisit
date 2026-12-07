@@ -86,6 +86,7 @@ export async function GET(request: Request) {
           '',
         pace: order.stravaData?.pace || parsed.pace || 'Pace',
         routeColor: order.stravaData?.routeColor || parsed.routeColor || 'Orange',
+        eventLogoUrl: order.stravaData?.eventLogoUrl || '',
       },
     });
   } catch (err: any) {
@@ -106,6 +107,7 @@ export async function POST(request: Request) {
     const pace = String(body.pace || 'Pace').trim();
     const routeColor = String(body.routeColor || 'Orange').trim();
     const address = String(body.address || '').trim();
+    const eventLogoUrl = String(body.eventLogoUrl || '').trim();
     const customerNote = String(body.customerNote || '').trim();
     const privacyConfirmed = Boolean(body.privacyConfirmed);
 
@@ -156,7 +158,8 @@ export async function POST(request: Request) {
         : order.status;
 
     const stamp = new Date().toLocaleString('id-ID');
-    const adminLog = `[Revisi Customer ${stamp}] Link: ${stravaUrl || '-'} | Nama: ${keychainName || '-'} | Warna: ${routeColor}${privacyConfirmed ? ' | Privasi Strava: Everyone' : ''}${customerNote ? ` | Catatan: ${customerNote}` : ''}`;
+    const finalEventLogoUrl = eventLogoUrl || order.stravaData?.eventLogoUrl || '';
+    const adminLog = `[Revisi Customer ${stamp}] Link: ${stravaUrl || '-'} | Nama: ${keychainName || '-'} | Warna: ${routeColor}${finalEventLogoUrl ? ' | Logo Event: Terupload' : ''}${privacyConfirmed ? ' | Privasi Strava: Everyone' : ''}${customerNote ? ` | Catatan: ${customerNote}` : ''}`;
     const existingAdminNotes = order.production?.adminNotes || '';
 
     const updateRes = await updateStravaOrderStatus(
@@ -178,6 +181,7 @@ export async function POST(request: Request) {
           eventName: keychainName || order.stravaData?.eventName || order.customer.fullName,
           pace,
           routeColor,
+          ...(finalEventLogoUrl ? { eventLogoUrl: finalEventLogoUrl } : {}),
           adminNotes: `Warna Route: ${routeColor}${customerNote ? ` • ${customerNote}` : ''}`,
           submittedAt: new Date().toISOString(),
         },
@@ -198,7 +202,7 @@ export async function POST(request: Request) {
     }
 
     // Notify all active admins via email that customer submitted the revision!
-    sendNewOrderAdminAlertEmail({
+    await sendNewOrderAdminAlertEmail({
       orderNumber: `${order.orderNumber || order.id} (REVISI DATA)`,
       orderType: 'PREORDER',
       eventType: 'PAYMENT_CONFIRMED',

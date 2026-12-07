@@ -379,7 +379,27 @@ export async function POST(request: Request) {
       };
     };
 
-    const parsedStravaData = existingOrder?.stravaData || extractStravaDataFromNotes(combinedNotes);
+    const rawEventLogoUrl = String(body.eventLogoUrl || '').trim();
+    const baseStravaData = existingOrder?.stravaData || extractStravaDataFromNotes(combinedNotes);
+    const parsedStravaData = baseStravaData
+      ? {
+          ...baseStravaData,
+          ...(rawEventLogoUrl ? { eventLogoUrl: rawEventLogoUrl } : {}),
+        }
+      : rawEventLogoUrl
+      ? {
+          stravaUrl: '',
+          images: [],
+          eventName: customer.fullName.trim(),
+          eventDate: '',
+          distance: '',
+          pace: '',
+          duration: '',
+          keychainName: customer.fullName.trim(),
+          eventLogoUrl: rawEventLogoUrl,
+          submittedAt: new Date().toISOString(),
+        }
+      : undefined;
 
     const newOrder: StravaPreOrder = {
       id: orderId,

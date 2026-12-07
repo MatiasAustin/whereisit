@@ -30,6 +30,7 @@ import ShippingRateSelector, {
   StructuredAddress,
 } from '@/components/checkout/ShippingRateSelector';
 import VoucherInput, { AppliedVoucher } from '@/components/checkout/VoucherInput';
+import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
 
 interface MayarCheckoutModalProps {
   isOpen: boolean;
@@ -59,6 +60,7 @@ export default function MayarCheckoutModal({
   const [mediaPrices, setMediaPrices] = useState<Record<string, number>>(variationPrices || {});
   const [txForm, setTxForm] = useState<TransactionFormConfig>(DEFAULT_STRAVA_TRANSACTION_FORM);
   const [txAnswers, setTxAnswers] = useState<Record<string, string>>({});
+  const [eventLogoUrl, setEventLogoUrl] = useState<string>('');
   const [selectedShipping, setSelectedShipping] = useState<SelectedShippingRate | null>(null);
   const [structuredAddress, setStructuredAddress] = useState<StructuredAddress | null>(null);
   const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(null);
@@ -252,6 +254,7 @@ export default function MayarCheckoutModal({
           variationId: selectedVarId,
           shippingRegion,
           shippingFee: currentShippingFee,
+          eventLogoUrl: eventLogoUrl.trim() || undefined,
           voucherCode: appliedVoucher?.code || undefined,
           existingOrderId: createdOrder?.orderId,
           gateway: activeGateway,
@@ -600,6 +603,33 @@ export default function MayarCheckoutModal({
                     </div>
                   );
                 })}
+
+                {/* Optional Event Logo Upload with Clear Guidelines */}
+                <div className="pt-2 border-t border-[#ECE6DC] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-bold text-[#14191F]">
+                      Upload Logo Event / Komunitas <span className="text-[#7A8B99] font-normal">(Opsional)</span>
+                    </label>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EDF3F7] text-[#3E5161]">
+                      Fitur Baru
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-white border border-[#E5DFD4] text-[11px] text-[#44505C] space-y-1">
+                    <p className="font-bold text-[#14191F]">Petunjuk Upload Logo Event:</p>
+                    <ul className="space-y-0.5 text-[11px] leading-relaxed">
+                      <li>• Gunakan file <strong>PNG transparan / SVG</strong> atau <strong>JPG resolusi tinggi</strong> (bukan screenshot buram/pecah).</li>
+                      <li>• Pilih logo yang <strong>simpel &amp; jelas</strong> (logo race marathon, komunitas lari, atau klub) agar hasil cetak tajam di plat keychain.</li>
+                      <li>• Kosongkan jika tidak ingin menambahkan logo event.</li>
+                    </ul>
+                  </div>
+                  <ImageUploadWithCompress
+                    value={eventLogoUrl}
+                    onChange={(url) => setEventLogoUrl(url)}
+                    label=""
+                    helperText="Format PNG (transparan disarankan), JPG, WebP, atau SVG — maks. 10MB"
+                    disableCrop
+                  />
+                </div>
               </div>
             </div>
 

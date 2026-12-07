@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Navbar from '@/components/storefront/Navbar';
 import Footer from '@/components/storefront/Footer';
 import { CheckCircle2, AlertTriangle, Loader2, Save, ArrowLeft, ExternalLink } from 'lucide-react';
+import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
 
 function ReviseOrderContent() {
   const searchParams = useSearchParams();
@@ -24,6 +25,7 @@ function ReviseOrderContent() {
   const [keychainName, setKeychainName] = useState('');
   const [pace, setPace] = useState('Pace');
   const [routeColor, setRouteColor] = useState('Orange');
+  const [eventLogoUrl, setEventLogoUrl] = useState('');
   const [address, setAddress] = useState('');
   const [customerNote, setCustomerNote] = useState('');
   const [privacyConfirmed, setPrivacyConfirmed] = useState(false);
@@ -51,6 +53,7 @@ function ReviseOrderContent() {
           setKeychainName(d.keychainName || '');
           setPace(d.pace || 'Pace');
           setRouteColor(d.routeColor || 'Orange');
+          setEventLogoUrl(d.eventLogoUrl || '');
           setAddress(d.address || '');
         }
       })
@@ -74,6 +77,7 @@ function ReviseOrderContent() {
           keychainName,
           pace,
           routeColor,
+          eventLogoUrl: eventLogoUrl.trim(),
           address,
           customerNote,
           privacyConfirmed,
@@ -233,6 +237,34 @@ function ReviseOrderContent() {
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] font-semibold"
                   />
                 </div>
+              </div>
+
+              {/* Event Logo Upload Section */}
+              <div className="p-4 rounded-2xl bg-[#FAF8F5] border border-[#ECE6DC] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block font-bold text-[#14191F]">
+                    Upload Logo Event / Komunitas <span className="text-[#7A8B99] font-normal">(Opsional)</span>
+                  </label>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EDF3F7] text-[#3E5161]">
+                    Fitur Baru
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white border border-[#E5DFD4] text-[11px] text-[#44505C] space-y-1">
+                  <p className="font-bold text-[#14191F]">Petunjuk Upload Logo Event:</p>
+                  <ul className="space-y-0.5 leading-relaxed">
+                    <li>• Gunakan file <strong>PNG transparan / SVG</strong> atau <strong>JPG resolusi tinggi</strong> agar logo tidak pecah.</li>
+                    <li>• Pilih logo yang simpel &amp; kontras (logo event marathon, race, atau komunitas lari).</li>
+                    <li>• Bisa langsung klik, drag-and-drop, atau tekan <strong>Ctrl+V</strong> dari clipboard.</li>
+                  </ul>
+                </div>
+                <ImageUploadWithCompress
+                  value={eventLogoUrl}
+                  onChange={(url) => setEventLogoUrl(url)}
+                  label=""
+                  helperText="Format PNG (transparan disarankan), JPG, WebP, atau SVG — maks. 10MB"
+                  disableCrop
+                  enableGlobalPaste
+                />
               </div>
 
               <div>

@@ -6,7 +6,14 @@ export type EmailProvider = 'brevo' | 'resend';
 
 export interface EmailLogEntry {
   id: string;
-  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'EDIT_REQUEST' | 'DESIGN_APPROVAL' | 'TEST';
+  type:
+    | 'ORDER_CONFIRMATION'
+    | 'STATUS_UPDATE'
+    | 'ADMIN_ALERT'
+    | 'EDIT_REQUEST'
+    | 'DESIGN_APPROVAL'
+    | 'FEATURE_UPDATE'
+    | 'TEST';
   to: string;
   subject: string;
   orderNumber?: string;
@@ -1183,5 +1190,199 @@ export async function sendDesignFeedbackAdminAlertEmail(
     return { success: true, sentTo: recipients };
   } catch (err: any) {
     return { success: false, sentTo: [], error: err?.message || 'Gagal kirim alert admin' };
+  }
+}
+
+export interface FeatureUpdateEmailPayload {
+  toEmail: string;
+  customerName: string;
+  orderNumber?: string;
+  subject: string;
+  headline: string;
+  introText?: string;
+  highlights: string[];
+  ctaLabel: string;
+  ctaUrl: string;
+  secondaryUrl?: string;
+  secondaryLabel?: string;
+}
+
+export async function sendFeatureUpdateEmail(
+  payload: FeatureUpdateEmailPayload,
+  overrideConfig?: EmailNotificationConfig
+): Promise<{ success: boolean; error?: string }> {
+  const toEmail = String(payload.toEmail || '').trim().toLowerCase();
+  if (
+    !toEmail ||
+    !toEmail.includes('@') ||
+    toEmail.endsWith('@whereisit.studio') ||
+    toEmail.endsWith('@manual.order')
+  ) {
+    return { success: false, error: 'Email penerima tidak valid' };
+  }
+
+  const cfg = overrideConfig || (await getEmailNotificationConfig());
+  if (!cfg.enabled || !cfg.apiKey) {
+    return { success: false, error: 'Email notifikasi belum diaktifkan' };
+  }
+
+  const subject = payload.subject.trim() || 'Pembaruan Fitur Baru — WhereIsIt Studio';
+  const highlightsHtml = (payload.highlights || [])
+    .filter((line) => line.trim())
+    .map(
+      (line) =>
+        `<li style="margin:0 0 8px;padding-left:4px;color:#3E5161;line-height:1.55;">${line.trim()}</li>`
+    )
+    .join('');
+
+  const html = `
+  <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#F8F6F1;padding:32px 16px;color:#14191F;">
+    <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:24px;border:1px solid #ECE6DC;overflow:hidden;">
+      <div style="padding:28px 28px 20px;border-bottom:1px solid #F0EBE3;">
+        <div style="font-size:20px;font-weight:900;letter-spacing:-0.5px;">where<span style="color:#5C7489;">is</span>it.</div>
+        <div style="margin-top:14px;">
+          <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:#EDF3F7;color:#3E5161;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.5px;">
+            PEMBARUAN SISTEM WHEREISIT
+          </span>
+        </div>
+        <h1 style="margin:12px 0 8px;font-size:20px;font-weight:800;color:#14191F;">${payload.headline}</h1>
+        <p style="margin:0;font-size:13px;color:#556473;line-height:1.6;">
+          Halo <strong>${payload.customerName}</strong>${payload.orderNumber ? ` (Pesanan <strong>#${payload.orderNumber}</strong>)` : ''}, ${payload.introText || 'kami baru saja merilis pembaruan sistem untuk membuat pengalaman pesanan Keychain Custom Strava kamu makin mudah & transparan:'}
+        </p>
+      </div>
+
+      ${
+        highlightsHtml
+          ? `<div style="padding:20px 28px;background:#FAF8F5;border-bottom:1px solid #F0EBE3;">
+              <p style="margin:0 0 10px;font-size:12px;font-weight:800;color:#14191F;text-transform:uppercase;letter-spacing:0.4px;">Ringkasan Fitur Baru:</p>
+              <ul style="margin:0;padding-left:18px;font-size:13px;">
+                ${highlightsHtml}
+              </ul>
+            </div>`
+          : ''
+      }
+
+      <div style="padding:24px 28px;text-align:center;">
+        <a href="${payload.ctaUrl}" style="display:inline-block;padding:14px 30px;border-radius:999px;background:#14191F;color:#FFFFFF;text-decoration:none;font-weight:700;font-size:14px;">
+          ${payload.ctaLabel || 'Buka Dashboard Pesanan'}
+        </a>
+        ${
+          payload.secondaryUrl
+            ? `<div style="margin-top:12px;">
+                <a href="${payload.secondaryUrl}" style="font-size:12px;color:#5C7489;font-weight:600;text-decoration:underline;">${payload.secondaryLabel || 'Pantau di Dashboard Akun (/account)'}</a>
+              </div>`
+            : ''
+        }
+      </div>
+
+      <div style="padding:16px 28px;background:#FAF8F5;border-top:1px solid #F0EBE3;text-align:center;font-size:11px;color:#7A8B99;">
+        WhereIsIt Studio • Custom 3D Print • <a href="${SITE_URL}" style="color:#5C7489;text-decoration:none;">whereisitofc.store</a>
+      </div>
+    </div>
+  </div>`;
+
+  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
+
+  try {
+    if (cfg.provider === 'brevo') {
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': cfg.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          to: [{ email: toEmail, name: payload.customerName || toEmail }],
+          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
+          subject,
+          htmlContent: html,
+        }),
+      });
+      const resText = await res.text();
+      if (!res.ok) {
+        const errMsg = `Brevo ${res.status}: ${resText.slice(0, 160)}`;
+        await recordEmailLog({
+          type: 'FEATURE_UPDATE',
+          to: toEmail,
+          subject,
+          orderNumber: payload.orderNumber,
+          provider: 'brevo',
+          status: 'FAILED',
+          error: errMsg,
+        });
+        return { success: false, error: errMsg };
+      }
+      let messageId: string | undefined;
+      try {
+        messageId = JSON.parse(resText)?.messageId;
+      } catch {}
+      await recordEmailLog({
+        type: 'FEATURE_UPDATE',
+        to: toEmail,
+        subject,
+        orderNumber: payload.orderNumber,
+        provider: 'brevo',
+        status: 'SENT',
+        messageId,
+      });
+      return { success: true };
+    }
+
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${cfg.fromName || 'WhereIsIt Studio'} <${cfg.fromEmail}>`,
+        to: [toEmail],
+        ...(adminBcc.length > 0 ? { bcc: adminBcc } : {}),
+        subject,
+        html,
+      }),
+    });
+    const resText = await res.text();
+    if (!res.ok) {
+      const errMsg = `Resend ${res.status}: ${resText.slice(0, 160)}`;
+      await recordEmailLog({
+        type: 'FEATURE_UPDATE',
+        to: toEmail,
+        subject,
+        orderNumber: payload.orderNumber,
+        provider: 'resend',
+        status: 'FAILED',
+        error: errMsg,
+      });
+      return { success: false, error: errMsg };
+    }
+    let messageId: string | undefined;
+    try {
+      messageId = JSON.parse(resText)?.id;
+    } catch {}
+    await recordEmailLog({
+      type: 'FEATURE_UPDATE',
+      to: toEmail,
+      subject,
+      orderNumber: payload.orderNumber,
+      provider: 'resend',
+      status: 'SENT',
+      messageId,
+    });
+    return { success: true };
+  } catch (err: any) {
+    const errMsg = err?.message || 'Gagal mengirim email update fitur';
+    await recordEmailLog({
+      type: 'FEATURE_UPDATE',
+      to: toEmail,
+      subject,
+      orderNumber: payload.orderNumber,
+      provider: cfg.provider,
+      status: 'FAILED',
+      error: errMsg,
+    });
+    return { success: false, error: errMsg };
   }
 }

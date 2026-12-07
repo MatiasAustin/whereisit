@@ -541,6 +541,12 @@ export default function ProductionPage() {
                               </p>
                             )}
 
+                            {order.stravaData?.eventLogoUrl && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold">
+                                <span>✓ Logo Event Terupload</span>
+                              </div>
+                            )}
+
                             {order.production?.designApprovalStatus === 'PENDING_APPROVAL' && (
                               <div className="mt-1 flex flex-wrap items-center gap-1">
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">

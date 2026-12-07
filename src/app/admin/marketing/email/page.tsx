@@ -20,7 +20,14 @@ import { useToast } from '@/lib/toastContext';
 
 interface EmailLogView {
   id: string;
-  type: 'ORDER_CONFIRMATION' | 'STATUS_UPDATE' | 'ADMIN_ALERT' | 'EDIT_REQUEST' | 'DESIGN_APPROVAL' | 'TEST';
+  type:
+    | 'ORDER_CONFIRMATION'
+    | 'STATUS_UPDATE'
+    | 'ADMIN_ALERT'
+    | 'EDIT_REQUEST'
+    | 'DESIGN_APPROVAL'
+    | 'FEATURE_UPDATE'
+    | 'TEST';
   to: string;
   subject: string;
   orderNumber?: string;
@@ -37,7 +44,34 @@ const LOG_TYPE_LABEL: Record<string, { text: string; cls: string }> = {
   ADMIN_ALERT: { text: 'Alert Admin', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
   EDIT_REQUEST: { text: 'Request Edit', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
   DESIGN_APPROVAL: { text: 'Approval Desain', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  FEATURE_UPDATE: { text: 'Update Fitur', cls: 'bg-cyan-50 text-cyan-800 border-cyan-200' },
   TEST: { text: 'Tes Email', cls: 'bg-[#FAF8F5] text-[#556473] border-[#DDD5C7]' },
+};
+
+const LATEST_SYSTEM_UPDATES = {
+  eventLogo: {
+    subject: 'Fitur Baru: Upload Logo Event & Approval Desain Online — WhereIsIt Studio',
+    headline: 'Sekarang Kamu Bisa Upload Logo Event di Keychain Strava Kamu!',
+    ctaLabel: 'Upload Logo Event Sekarang',
+    ctaMode: 'REVISE_LOGO' as const,
+    summaryText: [
+      '• Upload Logo Event / Komunitas (Baru!): Kamu sekarang bisa menambahkan logo event marathon atau komunitas lari ke desain keychain kamu (gunakan PNG transparan / SVG atau JPG resolusi tinggi).',
+      '• Approval & Revisi Desain Online: Begitu desain 2D/3D selesai, kamu akan dapat email link untuk melihat preview desain, klik Setujui agar langsung masuk cetak 3D, atau tulis komentar revisi langsung di dashboard.',
+      '• Pantau Progres Real-Time & Konfirmasi Diterima: Lacak setiap tahap cetak 3D, nomor resi, hingga konfirmasi pesanan diterima dan beri ulasan langsung di /account.',
+    ].join('\n'),
+  },
+  generalSystem: {
+    subject: 'Pembaruan Sistem Dashboard & Tracking Pesanan — WhereIsIt Studio',
+    headline: 'Pengalaman Pantau & Approve Pesanan Keychain Kini Makin Lengkap!',
+    ctaLabel: 'Buka Dashboard Pesanan Saya',
+    ctaMode: 'ACCOUNT_DASHBOARD' as const,
+    summaryText: [
+      '• Approval Desain 1-Klik: Cek preview desain langsung dari dashboard /account lalu klik Setujui Desain agar langsung masuk antrian cetak 3D, atau kirim catatan revisi.',
+      '• Upload Logo Event Custom: Kini tersedia opsi upload logo event/komunitas untuk melengkapi tampilan keychain Strava kamu.',
+      '• Notifikasi Status & Resi Otomatis: Setiap perubahan tahap produksi sampai paket dikirim langsung terkirim ke email & dashboard akun kamu.',
+      '• Konfirmasi Diterima & Review: Setelah paket sampai, klik Pesanan Diterima dan bagikan ulasan hasil cetak 3D kamu.',
+    ].join('\n'),
+  },
 };
 
 export default function EmailPage() {
@@ -58,6 +92,18 @@ export default function EmailPage() {
   const [ccAdminOnAllEmails, setCcAdminOnAllEmails] = useState(false);
   const [adminCcEmail, setAdminCcEmail] = useState('');
   const [eligibleCount, setEligibleCount] = useState(0);
+  const [activeStravaCount, setActiveStravaCount] = useState(0);
+  const [missingLogoCount, setMissingLogoCount] = useState(0);
+
+  // Feature Update Broadcast state
+  const [fuAudience, setFuAudience] = useState<'MISSING_EVENT_LOGO' | 'ACTIVE_STRAVA' | 'ALL_BUYERS'>('MISSING_EVENT_LOGO');
+  const [fuCtaMode, setFuCtaMode] = useState<'REVISE_LOGO' | 'ACCOUNT_DASHBOARD'>('REVISE_LOGO');
+  const [fuSubject, setFuSubject] = useState(LATEST_SYSTEM_UPDATES.eventLogo.subject);
+  const [fuHeadline, setFuHeadline] = useState(LATEST_SYSTEM_UPDATES.eventLogo.headline);
+  const [fuCtaLabel, setFuCtaLabel] = useState(LATEST_SYSTEM_UPDATES.eventLogo.ctaLabel);
+  const [fuSummaryText, setFuSummaryText] = useState(LATEST_SYSTEM_UPDATES.eventLogo.summaryText);
+  const [sendingFeatureUpdate, setSendingFeatureUpdate] = useState(false);
+  const [fuResult, setFuResult] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [testEmail, setTestEmail] = useState('');
@@ -82,6 +128,8 @@ export default function EmailPage() {
         setCcAdminOnAllEmails(Boolean(json.data.ccAdminOnAllEmails));
         setAdminCcEmail(json.data.adminCcEmail || '');
         setEligibleCount(Number(json.data.eligibleOrdersCount || 0));
+        setActiveStravaCount(Number(json.data.activeStravaCount || 0));
+        setMissingLogoCount(Number(json.data.missingLogoCount || 0));
         setLogs(Array.isArray(json.data.logs) ? json.data.logs : []);
       }
     } catch {} finally {
@@ -179,6 +227,72 @@ export default function EmailPage() {
       await loadEmailConfig();
     } finally {
       setSendingBulk(false);
+    }
+  };
+
+  const handleGenerateLatestSummary = (preset: 'eventLogo' | 'generalSystem' = 'eventLogo') => {
+    const p = LATEST_SYSTEM_UPDATES[preset];
+    setFuSubject(p.subject);
+    setFuHeadline(p.headline);
+    setFuCtaLabel(p.ctaLabel);
+    setFuCtaMode(p.ctaMode);
+    setFuSummaryText(p.summaryText);
+    if (preset === 'eventLogo') setFuAudience('MISSING_EVENT_LOGO');
+    showSuccess('Ringkasan update sistem terbaru berhasil di-generate! Silakan cek atau edit sebelum kirim.');
+  };
+
+  const handleSendFeatureUpdate = async (isTest = false) => {
+    if (!fuSummaryText.trim()) {
+      showError('Ringkasan update fitur wajib diisi.');
+      return;
+    }
+    if (isTest) {
+      if (!testEmail.trim()) {
+        showError('Isi kolom Email Tes di kanan atas dulu untuk kirim preview.');
+        return;
+      }
+    } else {
+      const targetCount =
+        fuAudience === 'MISSING_EVENT_LOGO'
+          ? missingLogoCount
+          : fuAudience === 'ACTIVE_STRAVA'
+          ? activeStravaCount
+          : eligibleCount;
+      if (
+        !confirm(
+          `Kirim email ringkasan update sistem ini ke ${targetCount} pelanggan (${fuAudience === 'MISSING_EVENT_LOGO' ? 'Belum Upload Logo Event' : fuAudience === 'ACTIVE_STRAVA' ? 'Pembeli Aktif' : 'Semua Pembeli'})?`
+        )
+      ) {
+        return;
+      }
+    }
+
+    setSendingFeatureUpdate(true);
+    setFuResult('');
+    try {
+      const res = await fetch('/api/admin/email-notifications', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'send_feature_update',
+          targetAudience: isTest ? 'TEST' : fuAudience,
+          testEmail: isTest ? testEmail.trim() : undefined,
+          subject: fuSubject.trim(),
+          headline: fuHeadline.trim(),
+          summaryText: fuSummaryText.trim(),
+          ctaLabel: fuCtaLabel.trim(),
+          ctaMode: fuCtaMode,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Gagal mengirim email update fitur');
+      setFuResult(json.message);
+      showSuccess(json.message);
+      await loadEmailConfig();
+    } catch (err: any) {
+      showError(err?.message || 'Gagal mengirim email update fitur');
+    } finally {
+      setSendingFeatureUpdate(false);
     }
   };
 
@@ -407,6 +521,165 @@ export default function EmailPage() {
                 className="px-4 py-2 rounded-xl bg-[#14191F] hover:bg-[#5C7489] text-white font-bold disabled:opacity-50"
               >
                 {sendingTest ? '...' : 'Kirim Tes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Feature Update Summary Generator & Broadcast to Customers */}
+      <div className="bg-white rounded-3xl border border-[#C5D5E2] p-6 shadow-xs space-y-4 text-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#F0EBE3]">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#5C7489]" />
+              <h2 className="text-sm font-black text-[#14191F]">
+                Generate Ringkasan Update Sistem &amp; Kirim ke Pelanggan
+              </h2>
+            </div>
+            <p className="text-[11px] text-[#6C7E8E]">
+              Setiap ada pembaruan fitur penting (misal: Upload Logo Event, Approval Desain Online), generate ringkasannya di sini lalu kirim langsung ke pelanggan beserta link aksi personal per pesanan.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleGenerateLatestSummary('eventLogo')}
+              className="px-3.5 py-2 rounded-xl bg-[#EDF3F7] hover:bg-[#5C7489] hover:text-white text-[#3E5161] border border-[#C5D5E2] text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Generate Update Logo Event</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGenerateLatestSummary('generalSystem')}
+              className="px-3.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-[#14191F] hover:text-white text-[#44505C] border border-[#DDD5C7] text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span>Generate Update Umum</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="space-y-3">
+            <div>
+              <label className="block font-bold text-[#44505C] mb-1">Target Penerima</label>
+              <select
+                value={fuAudience}
+                onChange={(e) => setFuAudience(e.target.value as any)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] font-semibold"
+              >
+                <option value="MISSING_EVENT_LOGO">
+                  Pembeli Aktif Belum Upload Logo Event ({missingLogoCount} pesanan)
+                </option>
+                <option value="ACTIVE_STRAVA">
+                  Semua Pembeli Keychain Aktif Belum Selesai ({activeStravaCount} pesanan)
+                </option>
+                <option value="ALL_BUYERS">
+                  Semua Pembeli Sebelumnya ({eligibleCount} pesanan)
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-bold text-[#44505C] mb-1">Link Tujuan Tombol CTA</label>
+              <select
+                value={fuCtaMode}
+                onChange={(e) => setFuCtaMode(e.target.value as any)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] font-semibold"
+              >
+                <option value="REVISE_LOGO">
+                  Link Langsung Upload Logo Event / Revisi Data (Unik per Pesanan)
+                </option>
+                <option value="ACCOUNT_DASHBOARD">
+                  Link Dashboard Akun Customer (/account)
+                </option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-bold text-[#44505C] mb-1">Subject Email</label>
+              <input
+                type="text"
+                value={fuSubject}
+                onChange={(e) => setFuSubject(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-[#44505C] mb-1">Judul Utama di Email</label>
+                <input
+                  type="text"
+                  value={fuHeadline}
+                  onChange={(e) => setFuHeadline(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7]"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-[#44505C] mb-1">Teks Tombol CTA</label>
+                <input
+                  type="text"
+                  value={fuCtaLabel}
+                  onChange={(e) => setFuCtaLabel(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7]"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3 flex flex-col">
+            <div className="flex-1 flex flex-col">
+              <label className="block font-bold text-[#44505C] mb-1">
+                Ringkasan Poin Update Fitur (1 poin per baris)
+              </label>
+              <textarea
+                rows={7}
+                value={fuSummaryText}
+                onChange={(e) => setFuSummaryText(e.target.value)}
+                className="w-full flex-1 px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs leading-relaxed"
+              />
+            </div>
+
+            {fuResult && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{fuResult}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={sendingFeatureUpdate || !hasApiKey}
+                onClick={() => handleSendFeatureUpdate(true)}
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF8F5] border border-[#DDD5C7] text-[#14191F] font-bold disabled:opacity-50"
+              >
+                Kirim Preview ke Email Tes
+              </button>
+              <button
+                type="button"
+                disabled={sendingFeatureUpdate || !hasApiKey}
+                onClick={() => handleSendFeatureUpdate(false)}
+                className="px-5 py-2.5 rounded-xl bg-[#14191F] hover:bg-[#5C7489] text-white font-bold inline-flex items-center gap-2 disabled:opacity-50"
+              >
+                {sendingFeatureUpdate ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                <span>
+                  {sendingFeatureUpdate
+                    ? 'Mengirim Broadcast...'
+                    : `Kirim Update ke ${
+                        fuAudience === 'MISSING_EVENT_LOGO'
+                          ? missingLogoCount
+                          : fuAudience === 'ACTIVE_STRAVA'
+                          ? activeStravaCount
+                          : eligibleCount
+                      } Pelanggan`}
+                </span>
               </button>
             </div>
           </div>

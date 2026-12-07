@@ -398,6 +398,7 @@ export interface StravaCustomData {
   submittedAt?: string;
   keychainName?: string;
   routeColor?: string;
+  eventLogoUrl?: string;
 }
 
 export type PaymentProvider = 'clicky' | 'mayar' | 'midtrans' | 'xendit' | 'tripay' | 'doku';

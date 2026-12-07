@@ -56,6 +56,13 @@ export const EDIT_CASE_PRESETS: EditCasePreset[] = [
       'Detail alamat pengiriman kamu (nomor rumah / RT-RW / patokan / kode pos) masih kurang lengkap untuk cetak resi ekspedisi. Mohon lengkapi alamat pengiriman kamu lewat tombol Revisi Detail di bawah.',
   },
   {
+    id: 'event_logo',
+    label: 'Upload Logo Event',
+    caseTitle: 'Fitur Baru: Upload Logo Event untuk Keychain Kamu',
+    caseInstruction:
+      'Sekarang kamu bisa menambahkan Logo Event / Komunitas di keychain Strava custom kamu! Gunakan file PNG transparan / SVG atau JPG resolusi tinggi (bukan screenshot buram), lalu upload langsung lewat tombol Revisi Detail di bawah.',
+  },
+  {
     id: 'wa_unreachable',
     label: 'No. WA Tidak Bisa Dihubungi',
     caseTitle: 'Nomor WhatsApp Tidak Aktif / Tidak Dapat Dihubungi',

@@ -552,6 +552,33 @@ export function EditProductionCardModal({
               className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs font-mono focus:outline-none focus:border-[#5C7489]"
               placeholder="https://strava.app.link/..."
             />
+
+            {order.stravaData?.eventLogoUrl && (
+              <div className="mt-2 p-3 rounded-2xl bg-[#FAF8F5] border border-[#ECE6DC] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={order.stravaData.eventLogoUrl}
+                    alt="Logo Event Customer"
+                    className="w-12 h-12 rounded-xl object-contain bg-white border border-[#DDD5C7] p-1 shrink-0"
+                  />
+                  <div>
+                    <p className="text-[11px] font-bold text-[#14191F]">Logo Event dari Customer</p>
+                    <p className="text-[10px] text-[#6C7E8E]">Siap dipakai untuk desain keychain</p>
+                  </div>
+                </div>
+                <a
+                  href={order.stravaData.eventLogoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  download
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#14191F] hover:text-white border border-[#DDD5C7] text-[11px] font-bold text-[#14191F] inline-flex items-center gap-1 transition-colors shrink-0"
+                >
+                  <span>Buka / Unduh</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            )}
           </div>
 
           {/* Customer & Metrics */}
