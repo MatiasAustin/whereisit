@@ -84,6 +84,7 @@ export async function GET(request: Request) {
           parsed.keychainName ||
           order.customer?.fullName ||
           '',
+        eventName: order.stravaData?.eventName || '',
         pace: order.stravaData?.pace || parsed.pace || 'Pace',
         routeColor: order.stravaData?.routeColor || parsed.routeColor || 'Orange',
         eventLogoUrl: order.stravaData?.eventLogoUrl || '',
@@ -104,6 +105,7 @@ export async function POST(request: Request) {
     const token = String(body.token || '').trim();
     const stravaUrl = String(body.stravaUrl || '').trim();
     const keychainName = String(body.keychainName || '').trim();
+    const eventName = String(body.eventName || '').trim();
     const pace = String(body.pace || 'Pace').trim();
     const routeColor = String(body.routeColor || 'Orange').trim();
     const address = String(body.address || '').trim();
@@ -140,6 +142,7 @@ export async function POST(request: Request) {
 
     const updatedNotes = [
       `Nama yang mau dicetak di Keychain: ${keychainName || order.customer.fullName}`,
+      eventName ? `Nama Event: ${eventName}` : '',
       `Strava Link: ${stravaUrl}`,
       `Pace/EG: ${pace}`,
       `Address: ${address || order.customer.address}`,
@@ -178,7 +181,7 @@ export async function POST(request: Request) {
           stravaUrl: stravaUrl || order.stravaData?.stravaUrl || '',
           keychainName: keychainName || order.stravaData?.keychainName || order.customer.fullName,
           engravedText: keychainName || order.stravaData?.engravedText || '',
-          eventName: keychainName || order.stravaData?.eventName || order.customer.fullName,
+          eventName: eventName || order.stravaData?.eventName || keychainName || order.customer.fullName,
           pace,
           routeColor,
           ...(finalEventLogoUrl ? { eventLogoUrl: finalEventLogoUrl } : {}),

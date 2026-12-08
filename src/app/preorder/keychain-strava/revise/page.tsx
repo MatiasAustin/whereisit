@@ -23,6 +23,7 @@ function ReviseOrderContent() {
   const [variationName, setVariationName] = useState('');
   const [stravaUrl, setStravaUrl] = useState('');
   const [keychainName, setKeychainName] = useState('');
+  const [eventName, setEventName] = useState('');
   const [pace, setPace] = useState('Pace');
   const [routeColor, setRouteColor] = useState('Orange');
   const [eventLogoUrl, setEventLogoUrl] = useState('');
@@ -51,6 +52,7 @@ function ReviseOrderContent() {
           setVariationName(d.variationName || '');
           setStravaUrl(d.stravaUrl || '');
           setKeychainName(d.keychainName || '');
+          setEventName(d.eventName || '');
           setPace(d.pace || 'Pace');
           setRouteColor(d.routeColor || 'Orange');
           setEventLogoUrl(d.eventLogoUrl || '');
@@ -75,6 +77,7 @@ function ReviseOrderContent() {
           token,
           stravaUrl,
           keychainName,
+          eventName,
           pace,
           routeColor,
           eventLogoUrl: eventLogoUrl.trim(),
@@ -200,18 +203,32 @@ function ReviseOrderContent() {
                 </span>
               </label>
 
-              <div>
-                <label className="block font-bold text-[#44505C] mb-1">
-                  Nama / Event yang Dicetak di Keychain
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={keychainName}
-                  onChange={(e) => setKeychainName(e.target.value)}
-                  placeholder="Contoh: BUDI SANTOSO / JAKARTA MARATHON 2026"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] font-semibold focus:outline-none focus:border-[#5C7489]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-[#44505C] mb-1">
+                    Nama yang Dicetak di Keychain
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={keychainName}
+                    onChange={(e) => setKeychainName(e.target.value)}
+                    placeholder="Contoh: BUDI SANTOSO"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] font-semibold focus:outline-none focus:border-[#5C7489]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-[#44505C] mb-1">
+                    Nama Event
+                  </label>
+                  <input
+                    type="text"
+                    value={eventName}
+                    onChange={(e) => setEventName(e.target.value)}
+                    placeholder="Contoh: Jakarta Marathon 2026"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] font-semibold focus:outline-none focus:border-[#5C7489]"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

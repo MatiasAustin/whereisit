@@ -266,6 +266,7 @@ export default function CustomerAccountDashboardPage() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          action: 'cancel',
           orderId: cancelTarget.id,
           orderType: cancelTarget.type,
           reason: cancelReason.trim() || 'Dibatalkan oleh pembeli',
@@ -891,6 +892,31 @@ export default function CustomerAccountDashboardPage() {
                       </div>
                     </div>
 
+                    {/* Pending / Failed Payment Helper Banner */}
+                    {o.paymentStatus === 'PENDING' && (
+                      <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-bold text-amber-900">
+                            Menunggu Pembayaran / Gagal Bayar?
+                          </p>
+                          <p className="text-[11px] text-amber-800">
+                            Jika pembayaran gagal, kedaluwarsa, atau kamu sudah checkout ulang di pesanan lain, kamu bisa langsung membatalkan tagihan ini.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCancelTarget(o);
+                            setCancelReason('Pembayaran gagal / kedaluwarsa');
+                          }}
+                          className="px-4 py-2 rounded-full bg-white hover:bg-red-600 hover:text-white border border-red-200 text-red-600 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Batalkan Tagihan Ini</span>
+                        </button>
+                      </div>
+                    )}
+
                     {/* Design Preview & Customer Approval Banner */}
                     {o.designPreviewUrl && o.designApprovalStatus === 'PENDING_APPROVAL' && (
                       <div className="p-4 rounded-2xl bg-[#EDF3F7] border border-[#C5D5E2] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -1128,7 +1154,13 @@ export default function CustomerAccountDashboardPage() {
             <div className="space-y-2 text-xs">
               <label className="block font-semibold text-[#556473]">Alasan Pembatalan</label>
               <div className="flex flex-wrap gap-1.5">
-                {['Salah pilih varian', 'Salah alamat / kurir', 'Ingin ubah pesanan', 'Berubah pikiran'].map((preset) => (
+                {[
+                  'Pembayaran gagal / kedaluwarsa',
+                  'Checkout dobel (sudah bayar di pesanan lain)',
+                  'Salah pilih varian',
+                  'Salah alamat / kurir',
+                  'Ingin ubah pesanan',
+                ].map((preset) => (
                   <button
                     key={preset}
                     type="button"

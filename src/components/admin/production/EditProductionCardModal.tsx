@@ -75,6 +75,7 @@ export function EditProductionCardModal({
   const [stravaUrl, setStravaUrl] = useState(order.stravaData?.stravaUrl || '');
   const [pace, setPace] = useState(order.stravaData?.pace || '');
   const [engravedText, setEngravedText] = useState(order.stravaData?.engravedText || '');
+  const [eventName, setEventName] = useState(order.stravaData?.eventName || '');
   const [batchName, setBatchName] = useState(order.production?.batchName || batches[0]?.name || 'Batch 3 — Reguler');
   const [scheduledDate, setScheduledDate] = useState(order.production?.scheduledDate || new Date().toISOString().split('T')[0]);
   const [assignedMachine, setAssignedMachine] = useState(order.production?.assignedMachine || 'Bambu Lab X1C');
@@ -179,6 +180,7 @@ export function EditProductionCardModal({
             stravaUrl: stravaUrl.trim(),
             pace: pace.trim(),
             engravedText: engravedText.trim(),
+            eventName: eventName.trim(),
           },
         }),
       });
@@ -608,7 +610,7 @@ export function EditProductionCardModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-[#44505C] uppercase tracking-wider mb-1">
                 Pace / EG / Metrik
@@ -623,12 +625,25 @@ export function EditProductionCardModal({
 
             <div>
               <label className="block text-[11px] font-bold text-[#44505C] uppercase tracking-wider mb-1">
-                Teks Grafir / Belakang
+                Teks Grafir / Nama
               </label>
               <input
                 type="text"
                 value={engravedText}
                 onChange={(e) => setEngravedText(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-[#44505C] uppercase tracking-wider mb-1">
+                Nama Event
+              </label>
+              <input
+                type="text"
+                value={eventName}
+                onChange={(e) => setEventName(e.target.value)}
+                placeholder="cth: Jakarta Marathon 2026"
                 className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
               />
             </div>

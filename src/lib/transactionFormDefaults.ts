@@ -7,7 +7,13 @@ export const DEFAULT_STRAVA_TRANSACTION_FORM: TransactionFormConfig = {
       id: 'q-keychain-name',
       label: 'Nama yang mau dicetak di Keychain',
       type: 'short_text',
-      placeholder: 'Contoh: MATIAS / BDG ULTRA',
+      placeholder: 'Contoh: MATIAS AUSTIN',
+    },
+    {
+      id: 'q-event-name',
+      label: 'Nama Event',
+      type: 'short_text',
+      placeholder: 'Contoh: Jakarta Marathon 2026 / BDG Ultra',
     },
     {
       id: 'q-strava-link',
@@ -58,6 +64,33 @@ export function resolveTransactionFormConfig(
         ...f,
         options: f.options ? [...f.options] : undefined,
       })),
+    };
+  }
+  const hasEventField = cfg.fields.some((f) =>
+    String(f.label || '').toLowerCase().includes('event')
+  );
+  if (!hasEventField) {
+    const nextFields: TransactionFormConfig['fields'] = cfg.fields.map((f) => ({
+      ...f,
+      options: f.options ? [...f.options] : undefined,
+    }));
+    const insertIdx = nextFields.findIndex((f) =>
+      String(f.label || '').toLowerCase().includes('keychain')
+    );
+    const eventField = {
+      id: 'q-event-name',
+      label: 'Nama Event',
+      type: 'short_text' as const,
+      placeholder: 'Contoh: Jakarta Marathon 2026 / BDG Ultra',
+    };
+    if (insertIdx >= 0) {
+      nextFields.splice(insertIdx + 1, 0, eventField);
+    } else {
+      nextFields.unshift(eventField);
+    }
+    return {
+      ...cfg,
+      fields: nextFields,
     };
   }
   return cfg;
