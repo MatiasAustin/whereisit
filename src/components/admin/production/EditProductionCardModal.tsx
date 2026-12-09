@@ -16,6 +16,10 @@ import {
   Image as ImageIcon,
   MailCheck,
   MailWarning,
+  Plus,
+  Trash2,
+  History,
+  Sparkles,
 } from 'lucide-react';
 import { StravaPreOrder, ProductionBatch, StravaOrderStatus } from '@/types';
 import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
@@ -93,6 +97,58 @@ export function EditProductionCardModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [showRequestEditModal, setShowRequestEditModal] = useState(false);
+  const [customRequests, setCustomRequests] = useState(order.production?.customRequests || []);
+  const [newReqText, setNewReqText] = useState('');
+  const [newReqSource, setNewReqSource] = useState<'ADMIN' | 'CUSTOMER' | 'WHATSAPP_MCP'>('ADMIN');
+  const [addingReq, setAddingReq] = useState(false);
+
+  const handleAddCustomRequest = async () => {
+    if (!newReqText.trim()) return;
+    setAddingReq(true);
+    try {
+      const res = await fetch('/api/production', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'add_custom_request',
+          id: order.id,
+          text: newReqText.trim(),
+          source: newReqSource,
+          author:
+            newReqSource === 'WHATSAPP_MCP'
+              ? 'WhatsApp'
+              : newReqSource === 'CUSTOMER'
+              ? order.customer.fullName
+              : 'Admin Studio',
+        }),
+      });
+      const json = await res.json();
+      if (json.success && Array.isArray(json.customRequests)) {
+        setCustomRequests(json.customRequests);
+        setNewReqText('');
+        onSaved();
+      }
+    } finally {
+      setAddingReq(false);
+    }
+  };
+
+  const handleDeleteCustomRequest = async (requestId: string) => {
+    const res = await fetch('/api/production', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'delete_custom_request',
+        id: order.id,
+        requestId,
+      }),
+    });
+    const json = await res.json();
+    if (json.success && Array.isArray(json.customRequests)) {
+      setCustomRequests(json.customRequests);
+      onSaved();
+    }
+  };
 
   const approvalStatus = order.production?.designApprovalStatus || 'NONE';
   const revisionHistory = order.production?.designRevisionHistory || [];
@@ -315,28 +371,35 @@ export function EditProductionCardModal({
               </div>
             )}
 
-            {revisionHistory.length > 1 && (
-              <details className="text-[11px] text-[#556473]">
-                <summary className="cursor-pointer font-semibold text-[#5C7489] hover:underline">
-                  Lihat riwayat revisi ({revisionHistory.length})
-                </summary>
-                <div className="mt-1.5 space-y-1 pl-2 border-l-2 border-[#DDD5C7]">
+            {revisionHistory.length > 0 && (
+              <div className="p-3 rounded-xl bg-white border border-[#ECE6DC] space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#3E5161]">
+                    <History className="w-3.5 h-3.5 text-[#5C7489]" />
+                    <span>Riwayat Revisi Desain ({revisionHistory.length}x)</span>
+                  </span>
+                </div>
+                <div className="space-y-1.5 pl-2.5 border-l-2 border-amber-300 max-h-36 overflow-y-auto">
                   {revisionHistory.map((rev, idx) => (
-                    <div key={idx} className="text-[11px]">
-                      <span className="font-mono text-[10px] text-[#7A8B99]">
-                        {new Date(rev.requestedAt).toLocaleString('id-ID', {
-                          day: 'numeric',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                        :
-                      </span>{' '}
-                      <span>{rev.note}</span>
+                    <div key={idx} className="text-[11px] bg-[#FAF8F5] p-2 rounded-lg">
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-[#7A8B99]">
+                        <span className="font-bold text-amber-800">
+                          Revisi #{idx + 1} {rev.by ? `• ${rev.by}` : ''}
+                        </span>
+                        <span className="font-mono">
+                          {new Date(rev.requestedAt).toLocaleString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-[#14191F] mt-0.5 leading-snug">{rev.note}</p>
                     </div>
                   ))}
                 </div>
-              </details>
+              </div>
             )}
 
             <ImageUploadWithCompress
@@ -673,6 +736,108 @@ export function EditProductionCardModal({
                 onChange={(e) => setAddress(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
               />
+            </div>
+          </div>
+
+          {/* Custom Requests & Special Notes (Admin Manual / Customer / WhatsApp MCP) */}
+          <div className="bg-purple-50/50 p-4 rounded-2xl border border-purple-200 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="w-4 h-4 text-purple-600" />
+                <span className="text-[11px] font-black text-[#14191F] uppercase tracking-wider">
+                  Custom Request &amp; Catatan Khusus ({customRequests.length})
+                </span>
+              </div>
+              <span className="text-[10px] text-purple-700 font-semibold">
+                Manual / Customer / WA MCP
+              </span>
+            </div>
+
+            {customRequests.length > 0 && (
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {customRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="p-2.5 rounded-xl bg-white border border-purple-200/80 flex items-start justify-between gap-2"
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            req.source === 'WHATSAPP_MCP'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : req.source === 'CUSTOMER'
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'bg-purple-100 text-purple-800'
+                          }`}
+                        >
+                          {req.source === 'WHATSAPP_MCP'
+                            ? 'WA / MCP Muse'
+                            : req.source === 'CUSTOMER'
+                            ? 'Customer'
+                            : 'Admin Manual'}
+                        </span>
+                        {req.author && (
+                          <span className="text-[10px] font-semibold text-[#556473]">
+                            {req.author}
+                          </span>
+                        )}
+                        <span className="text-[10px] font-mono text-[#7A8B99]">
+                          {new Date(req.createdAt).toLocaleString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#14191F] leading-snug">{req.text}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCustomRequest(req.id)}
+                      className="p-1 rounded-lg text-[#9AA7B2] hover:text-red-600 hover:bg-red-50 shrink-0"
+                      title="Hapus catatan ini"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <select
+                value={newReqSource}
+                onChange={(e) => setNewReqSource(e.target.value as any)}
+                className="px-2.5 py-2 rounded-xl bg-white border border-[#DDD5C7] text-[11px] font-semibold sm:w-36"
+              >
+                <option value="ADMIN">Admin Manual</option>
+                <option value="CUSTOMER">Dari Customer</option>
+                <option value="WHATSAPP_MCP">Chat WhatsApp</option>
+              </select>
+              <input
+                type="text"
+                value={newReqText}
+                onChange={(e) => setNewReqText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCustomRequest();
+                  }
+                }}
+                placeholder="cth: Minta tambah nama pacar di belakang / ring warna hitam..."
+                className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#DDD5C7] text-xs focus:outline-none focus:border-purple-500"
+              />
+              <button
+                type="button"
+                disabled={addingReq || !newReqText.trim()}
+                onClick={handleAddCustomRequest}
+                className="px-3.5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1 disabled:opacity-50 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{addingReq ? '...' : 'Tambah'}</span>
+              </button>
             </div>
           </div>
 

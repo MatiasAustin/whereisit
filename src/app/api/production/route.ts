@@ -321,6 +321,85 @@ export async function POST(request: Request) {
       });
     }
 
+    // 5. Add Custom Request / Note (Admin Manual, Customer, or WA/MCP)
+    if (action === 'add_custom_request') {
+      const { id, text, source = 'ADMIN', author = 'Admin Studio' } = body;
+      const cleanText = String(text || '').trim();
+      if (!id || !cleanText) {
+        return NextResponse.json(
+          { success: false, error: 'ID pesanan dan isi custom request wajib diisi.' },
+          { status: 400 }
+        );
+      }
+      const currentOrder = await getStravaOrderById(id);
+      if (!currentOrder) {
+        return NextResponse.json({ success: false, error: 'Pesanan tidak ditemukan' }, { status: 404 });
+      }
+      const validSource: 'CUSTOMER' | 'ADMIN' | 'WHATSAPP_MCP' =
+        source === 'CUSTOMER' || source === 'WHATSAPP_MCP' ? source : 'ADMIN';
+      const prevList = Array.isArray(currentOrder.production?.customRequests)
+        ? currentOrder.production.customRequests
+        : [];
+      const newEntry = {
+        id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        text: cleanText,
+        source: validSource,
+        author: String(author || 'Admin Studio').trim(),
+        createdAt: new Date().toISOString(),
+      };
+      const nextList = [newEntry, ...prevList];
+
+      const res = await updateStravaOrderStatus(
+        currentOrder.id,
+        currentOrder.status,
+        {
+          production: {
+            ...(currentOrder.production || {}),
+            customRequests: nextList,
+          },
+        },
+        true,
+        true
+      );
+      if (!res.success) {
+        return NextResponse.json({ success: false, error: res.error }, { status: 400 });
+      }
+      return NextResponse.json({
+        success: true,
+        message: 'Custom request berhasil ditambahkan!',
+        data: newEntry,
+        customRequests: nextList,
+      });
+    }
+
+    if (action === 'delete_custom_request') {
+      const { id, requestId } = body;
+      if (!id || !requestId) {
+        return NextResponse.json({ success: false, error: 'ID pesanan & requestId wajib diisi.' }, { status: 400 });
+      }
+      const currentOrder = await getStravaOrderById(id);
+      if (!currentOrder) {
+        return NextResponse.json({ success: false, error: 'Pesanan tidak ditemukan' }, { status: 404 });
+      }
+      const prevList = Array.isArray(currentOrder.production?.customRequests)
+        ? currentOrder.production.customRequests
+        : [];
+      const nextList = prevList.filter((r) => r.id !== requestId);
+      await updateStravaOrderStatus(
+        currentOrder.id,
+        currentOrder.status,
+        {
+          production: {
+            ...(currentOrder.production || {}),
+            customRequests: nextList,
+          },
+        },
+        true,
+        true
+      );
+      return NextResponse.json({ success: true, customRequests: nextList });
+    }
+
     return NextResponse.json({ success: false, error: 'Aksi tidak dikenali' }, { status: 400 });
   } catch (error: any) {
     console.error('Error in production POST:', error);

@@ -209,9 +209,11 @@ function formatDesignOrder(o: StravaPreOrder) {
       batchName: o.production?.batchName || 'Batch 3 — Reguler',
       assignedMachine: o.production?.assignedMachine || '',
       scheduledDate: o.production?.scheduledDate || '',
+      stageEnteredAt: o.production?.stageEnteredAt || o.updatedAt || o.createdAt,
       estimatedCompletionDate:
         o.estimatedCompletionDate || o.production?.estimatedCompletionDate || '',
       adminNotes: o.production?.internalAdminNotes || o.production?.adminNotes || '',
+      customRequests: o.production?.customRequests || [],
     },
     financials: {
       itemPrice: Number(o.price || 0),
@@ -512,6 +514,25 @@ const TOOLS = [
         limit: { type: 'number', description: 'Max number of recent logs to return (default 25, max 100)' },
         orderNumber: { type: 'string', description: 'Optional filter by orderNumber' },
       },
+    },
+  },
+  {
+    name: 'add_order_custom_request',
+    description:
+      'Attach a custom request / special production note to a WhereIsIt order card (e.g. from WhatsApp conversation tracked by Muse, customer request, or studio admin note) so the design & 3D printing team sees it directly on the Production Board.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        orderId: { type: 'string', description: 'Order ID or order number' },
+        text: { type: 'string', description: 'The custom request or special note from customer / WhatsApp' },
+        source: {
+          type: 'string',
+          enum: ['WHATSAPP_MCP', 'CUSTOMER', 'ADMIN'],
+          description: 'Source of the request (defaults to WHATSAPP_MCP)',
+        },
+        author: { type: 'string', description: 'Optional author label (e.g. "Muse (WA)", customer name, or admin name)' },
+      },
+      required: ['orderId', 'text'],
     },
   },
   {
@@ -1319,6 +1340,76 @@ export async function POST(request: Request) {
                 null,
                 2
               ),
+            },
+          ],
+        });
+      }
+
+      // 9b. ADD CUSTOM REQUEST (e.g. Muse tracking WhatsApp conversation)
+      if (toolName === 'add_order_custom_request') {
+        const orderId = String(args.orderId || '').trim();
+        const text = String(args.text || '').trim();
+        const rawSource = String(args.source || 'WHATSAPP_MCP').toUpperCase();
+        const source: 'WHATSAPP_MCP' | 'CUSTOMER' | 'ADMIN' =
+          rawSource === 'CUSTOMER' || rawSource === 'ADMIN' ? rawSource : 'WHATSAPP_MCP';
+        const author = String(args.author || (source === 'WHATSAPP_MCP' ? 'Muse (WhatsApp)' : 'Studio')).trim();
+
+        if (!orderId || !text) {
+          return jsonRpcResult(id, {
+            isError: true,
+            content: [{ type: 'text', text: 'orderId dan text wajib diisi.' }],
+          });
+        }
+        const current = await getStravaOrderById(orderId);
+        if (!current) {
+          return jsonRpcResult(id, {
+            isError: true,
+            content: [{ type: 'text', text: `Pesanan ${orderId} tidak ditemukan.` }],
+          });
+        }
+
+        const prevList = Array.isArray(current.production?.customRequests)
+          ? current.production.customRequests
+          : [];
+        const newEntry = {
+          id: `req-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+          text,
+          source,
+          author,
+          createdAt: new Date().toISOString(),
+        };
+        const nextList = [newEntry, ...prevList];
+
+        const res = await updateStravaOrderStatus(
+          current.id,
+          current.status,
+          {
+            production: {
+              ...(current.production || {}),
+              customRequests: nextList,
+            },
+          },
+          true,
+          true
+        );
+
+        return jsonRpcResult(id, {
+          isError: !res.success,
+          content: [
+            {
+              type: 'text',
+              text: res.success
+                ? JSON.stringify(
+                    {
+                      success: true,
+                      orderNumber: current.orderNumber || current.id,
+                      added: newEntry,
+                      totalCustomRequests: nextList.length,
+                    },
+                    null,
+                    2
+                  )
+                : `Gagal menambahkan custom request: ${res.error}`,
             },
           ],
         });

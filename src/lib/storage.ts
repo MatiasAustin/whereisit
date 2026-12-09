@@ -2229,6 +2229,13 @@ export async function updateStravaOrderStatus(
     shippingDate: shippedAt,
     shippedAt,
     estimatedCompletionDate,
+    stageEnteredAt:
+      status !== current.status
+        ? now
+        : updates?.production?.stageEnteredAt ||
+          current.production?.stageEnteredAt ||
+          current.updatedAt ||
+          current.createdAt,
   };
 
   const updated: StravaPreOrder = {

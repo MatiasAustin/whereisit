@@ -111,6 +111,98 @@ function getStageForOrder(order: StravaPreOrder): KanbanStageKey {
   return 'COMPLETED';
 }
 
+type CategoryFilterKey =
+  | 'ALL'
+  | 'INCOMPLETE'
+  | 'DESIGN_SENT'
+  | 'NEEDS_REVISION'
+  | 'DESIGN_APPROVED'
+  | 'HAS_CUSTOM_REQUEST'
+  | 'SLA_ALERT';
+
+interface PhaseSlaInfo {
+  phaseName: string;
+  targetHours: number;
+  remainingMs: number;
+  level: 'OK' | 'WARNING' | 'OVERDUE';
+  label: string;
+}
+
+function getPhaseSlaInfo(order: StravaPreOrder): PhaseSlaInfo | null {
+  const st = order.status;
+  if (['Dikirim', 'Selesai', 'Batal', 'Menunggu Pembayaran', 'Baru'].includes(st)) return null;
+
+  let phaseName = 'Desain';
+  let targetHours = 24;
+  if (st === 'Dibayar — Data Belum Lengkap' || st === 'Proses Desain') {
+    phaseName = 'Desain';
+    targetHours = 24;
+  } else if (st === 'Data Diterima — Menunggu Konfirmasi Desain') {
+    phaseName = 'Approval';
+    targetHours = 24;
+  } else if (st === 'Desain Dikonfirmasi' || st === 'Antri Produksi') {
+    phaseName = 'Jadwal Cetak';
+    targetHours = 24;
+  } else if (st === 'Produksi') {
+    phaseName = 'Cetak 3D';
+    targetHours = 48;
+  } else if (st === 'QC / Finishing' || st === 'Packing' || st === 'Siap Kirim') {
+    phaseName = 'QC & Kirim';
+    targetHours = 24;
+  }
+
+  const startIso = order.production?.stageEnteredAt || order.updatedAt || order.createdAt;
+  const startMs = new Date(startIso).getTime();
+  if (!Number.isFinite(startMs)) return null;
+
+  const deadlineMs = startMs + targetHours * 3600 * 1000;
+  const remainingMs = deadlineMs - Date.now();
+  const absMinutes = Math.round(Math.abs(remainingMs) / 60000);
+  const days = Math.floor(absMinutes / (60 * 24));
+  const hours = Math.floor((absMinutes % (60 * 24)) / 60);
+  const mins = absMinutes % 60;
+
+  const fmt =
+    days > 0
+      ? `${days}h ${hours}j`
+      : hours > 0
+      ? `${hours}j ${mins}m`
+      : `${Math.max(1, mins)}m`;
+
+  if (remainingMs < 0) {
+    return {
+      phaseName,
+      targetHours,
+      remainingMs,
+      level: 'OVERDUE',
+      label: `Lewat ${fmt}`,
+    };
+  }
+  if (remainingMs < 6 * 3600 * 1000) {
+    return {
+      phaseName,
+      targetHours,
+      remainingMs,
+      level: 'WARNING',
+      label: `Sisa ${fmt}`,
+    };
+  }
+  return {
+    phaseName,
+    targetHours,
+    remainingMs,
+    level: 'OK',
+    label: `Sisa ${fmt}`,
+  };
+}
+
+function isOrderInfoIncomplete(order: StravaPreOrder): boolean {
+  return (
+    order.status === 'Dibayar — Data Belum Lengkap' ||
+    !String(order.stravaData?.stravaUrl || '').trim()
+  );
+}
+
 export default function ProductionPage() {
   const { showSuccess, showError } = useToast();
 
@@ -118,6 +210,7 @@ export default function ProductionPage() {
   const [orders, setOrders] = useState<StravaPreOrder[]>([]);
   const [batches, setBatches] = useState<ProductionBatch[]>([]);
   const [selectedBatchFilter, setSelectedBatchFilter] = useState<string>('ALL');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilterKey>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -157,6 +250,36 @@ export default function ProductionPage() {
     fetchData();
   }, []);
 
+  // Category counts (within selected batch)
+  const categoryCounts = useMemo(() => {
+    const batchOrders =
+      selectedBatchFilter === 'ALL'
+        ? orders
+        : orders.filter(
+            (o) => (o.production?.batchName || 'Batch 3 — Reguler') === selectedBatchFilter
+          );
+    return {
+      ALL: batchOrders.length,
+      INCOMPLETE: batchOrders.filter(isOrderInfoIncomplete).length,
+      DESIGN_SENT: batchOrders.filter(
+        (o) => o.production?.designApprovalStatus === 'PENDING_APPROVAL'
+      ).length,
+      NEEDS_REVISION: batchOrders.filter(
+        (o) => o.production?.designApprovalStatus === 'REVISION_REQUESTED'
+      ).length,
+      DESIGN_APPROVED: batchOrders.filter(
+        (o) => o.production?.designApprovalStatus === 'APPROVED'
+      ).length,
+      HAS_CUSTOM_REQUEST: batchOrders.filter(
+        (o) => (o.production?.customRequests?.length || 0) > 0
+      ).length,
+      SLA_ALERT: batchOrders.filter((o) => {
+        const sla = getPhaseSlaInfo(o);
+        return sla && (sla.level === 'WARNING' || sla.level === 'OVERDUE');
+      }).length,
+    };
+  }, [orders, selectedBatchFilter]);
+
   // Filtered orders
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
@@ -164,6 +287,33 @@ export default function ProductionPage() {
       if (selectedBatchFilter !== 'ALL') {
         const orderBatch = order.production?.batchName || 'Batch 3 — Reguler';
         if (orderBatch !== selectedBatchFilter) return false;
+      }
+
+      // Category filter
+      if (categoryFilter === 'INCOMPLETE' && !isOrderInfoIncomplete(order)) return false;
+      if (
+        categoryFilter === 'DESIGN_SENT' &&
+        order.production?.designApprovalStatus !== 'PENDING_APPROVAL'
+      )
+        return false;
+      if (
+        categoryFilter === 'NEEDS_REVISION' &&
+        order.production?.designApprovalStatus !== 'REVISION_REQUESTED'
+      )
+        return false;
+      if (
+        categoryFilter === 'DESIGN_APPROVED' &&
+        order.production?.designApprovalStatus !== 'APPROVED'
+      )
+        return false;
+      if (
+        categoryFilter === 'HAS_CUSTOM_REQUEST' &&
+        (order.production?.customRequests?.length || 0) === 0
+      )
+        return false;
+      if (categoryFilter === 'SLA_ALERT') {
+        const sla = getPhaseSlaInfo(order);
+        if (!sla || (sla.level !== 'WARNING' && sla.level !== 'OVERDUE')) return false;
       }
 
       // Search query filter
@@ -175,19 +325,24 @@ export default function ProductionPage() {
         const orderNum = (order.orderNumber || '').toLowerCase();
         const invoice = (order.paymentDetails?.invoiceId || '').toLowerCase();
         const pace = (order.stravaData?.pace || '').toLowerCase();
+        const customReqText = (order.production?.customRequests || [])
+          .map((r) => r.text)
+          .join(' ')
+          .toLowerCase();
         return (
           name.includes(q) ||
           phone.includes(q) ||
           id.includes(q) ||
           orderNum.includes(q) ||
           invoice.includes(q) ||
-          pace.includes(q)
+          pace.includes(q) ||
+          customReqText.includes(q)
         );
       }
 
       return true;
     });
-  }, [orders, selectedBatchFilter, searchQuery]);
+  }, [orders, selectedBatchFilter, categoryFilter, searchQuery]);
 
   // Group by Stage
   const groupedOrders = useMemo(() => {
@@ -379,12 +534,56 @@ export default function ProductionPage() {
             <Search className="w-3.5 h-3.5 text-[#7A8B99] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cari nama, WA, invoice, strava..."
+              placeholder="Cari nama, WA, invoice, strava, request..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
             />
           </div>
+        </div>
+
+        {/* Category / Grouping Filter Bar */}
+        <div className="pt-2.5 border-t border-[#F0EBE3] flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
+          <span className="text-[10px] font-bold text-[#7A8B99] uppercase tracking-wider shrink-0 mr-1">
+            Kategori:
+          </span>
+          {(
+            [
+              { key: 'ALL', label: 'Semua', activeCls: 'bg-[#14191F] text-white' },
+              { key: 'INCOMPLETE', label: 'Info Belum Lengkap', activeCls: 'bg-amber-600 text-white' },
+              { key: 'DESIGN_SENT', label: 'Desain Terkirim', activeCls: 'bg-blue-600 text-white' },
+              { key: 'NEEDS_REVISION', label: 'Perlu Revisi', activeCls: 'bg-red-600 text-white' },
+              { key: 'DESIGN_APPROVED', label: 'Desain Disetujui', activeCls: 'bg-emerald-600 text-white' },
+              { key: 'HAS_CUSTOM_REQUEST', label: 'Ada Custom Request', activeCls: 'bg-purple-600 text-white' },
+              { key: 'SLA_ALERT', label: 'Alert SLA Waktu', activeCls: 'bg-rose-600 text-white' },
+            ] as const
+          ).map((cat) => {
+            const count = categoryCounts[cat.key];
+            const isActive = categoryFilter === cat.key;
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => setCategoryFilter(cat.key)}
+                className={`px-3 py-1.5 rounded-xl font-bold transition-all shrink-0 inline-flex items-center gap-1.5 ${
+                  isActive
+                    ? `${cat.activeCls} shadow-xs`
+                    : count > 0 && (cat.key === 'NEEDS_REVISION' || cat.key === 'SLA_ALERT' || cat.key === 'INCOMPLETE')
+                    ? 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+                    : 'bg-[#FAF8F5] text-[#556473] hover:bg-[#EFE9DF]'
+                }`}
+              >
+                <span>{cat.label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-white text-[#14191F]'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -455,14 +654,24 @@ export default function ProductionPage() {
                       const waFormatted = waDigits.startsWith('0') ? '62' + waDigits.slice(1) : waDigits.startsWith('62') ? waDigits : '62' + waDigits;
                       const waUrl = `https://wa.me/${waFormatted}?text=Halo%20${encodeURIComponent(order.customer.fullName)},%20update%20pesanan%20whereisit%20kamu%20(${order.orderNumber}):%20`;
                       const stravaUrl = order.stravaData?.stravaUrl;
+                      const sla = getPhaseSlaInfo(order);
+                      const customReqs = order.production?.customRequests || [];
+                      const revCount = order.production?.designRevisionHistory?.length || 0;
+                      const incompleteInfo = isOrderInfoIncomplete(order);
 
                       return (
                         <div
                           key={order.id}
-                          className="bg-white rounded-2xl p-3.5 border border-[#ECE6DC] shadow-xs hover:shadow-md transition-all space-y-2.5 relative group"
+                          className={`bg-white rounded-2xl p-3.5 border shadow-xs hover:shadow-md transition-all space-y-2.5 relative group ${
+                            sla?.level === 'OVERDUE'
+                              ? 'border-red-300 ring-1 ring-red-100'
+                              : sla?.level === 'WARNING'
+                              ? 'border-amber-300'
+                              : 'border-[#ECE6DC]'
+                          }`}
                         >
-                          {/* Card Header: Order ID & Batch Tag */}
-                          <div className="flex items-center justify-between text-xs">
+                          {/* Card Header: Order ID, SLA Alert & Batch Tag */}
+                          <div className="flex items-center justify-between gap-1 text-xs">
                             <button
                               onClick={() => handleCopyText(order.orderNumber || order.id, order.id)}
                               className="font-mono font-bold text-[11px] text-[#5C7489] hover:underline flex items-center gap-1"
@@ -477,6 +686,21 @@ export default function ProductionPage() {
                             </button>
 
                             <div className="flex items-center gap-1">
+                              {sla && (
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                                    sla.level === 'OVERDUE'
+                                      ? 'bg-red-100 text-red-800 border border-red-200'
+                                      : sla.level === 'WARNING'
+                                      ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                                      : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                  }`}
+                                  title={`Target SLA fase ${sla.phaseName}: ${sla.targetHours} jam`}
+                                >
+                                  <Clock className="w-2.5 h-2.5" />
+                                  <span>{sla.label}</span>
+                                </span>
+                              )}
                               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FAF8F5] border border-[#ECE6DC] text-[#44505C]">
                                 {order.production?.batchName || 'Batch 3'}
                               </span>
@@ -544,6 +768,38 @@ export default function ProductionPage() {
                             {order.stravaData?.eventLogoUrl && (
                               <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold">
                                 <span>✓ Logo Event Terupload</span>
+                              </div>
+                            )}
+
+                            {incompleteInfo && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                                <span>⚠ Info Belum Lengkap</span>
+                              </div>
+                            )}
+
+                            {revCount > 0 && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[10px] font-bold ml-1">
+                                <span>Riwayat Revisi ({revCount}x)</span>
+                              </div>
+                            )}
+
+                            {customReqs.length > 0 && (
+                              <div className="mt-1.5 p-2 rounded-lg bg-purple-50 border border-purple-200 text-purple-950 text-[10px] space-y-0.5">
+                                <div className="flex items-center justify-between gap-1 font-bold text-purple-800">
+                                  <span>
+                                    Custom Request ({customReqs.length})
+                                  </span>
+                                  <span className="px-1.5 py-0.2 rounded bg-white text-[9px] border border-purple-200">
+                                    {customReqs[0].source === 'WHATSAPP_MCP'
+                                      ? 'WA / MCP'
+                                      : customReqs[0].source === 'CUSTOMER'
+                                      ? 'Customer'
+                                      : 'Admin'}
+                                  </span>
+                                </div>
+                                <p className="line-clamp-2 text-[10px] leading-snug">
+                                  {customReqs[0].text}
+                                </p>
                               </div>
                             )}
 

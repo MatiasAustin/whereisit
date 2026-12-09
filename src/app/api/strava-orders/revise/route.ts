@@ -192,6 +192,22 @@ export async function POST(request: Request) {
           ...(order.production || {}),
           adminNotes: existingAdminNotes ? `${existingAdminNotes}\n${adminLog}` : adminLog,
           internalAdminNotes: existingAdminNotes ? `${existingAdminNotes}\n${adminLog}` : adminLog,
+          ...(customerNote
+            ? {
+                customRequests: [
+                  {
+                    id: `req-${Date.now()}-cust`,
+                    text: customerNote,
+                    source: 'CUSTOMER' as const,
+                    author: order.customer.fullName || 'Customer',
+                    createdAt: new Date().toISOString(),
+                  },
+                  ...(Array.isArray(order.production?.customRequests)
+                    ? order.production.customRequests
+                    : []),
+                ],
+              }
+            : {}),
         },
       },
       true

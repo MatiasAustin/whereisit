@@ -518,6 +518,15 @@ export interface StravaPreOrder {
       sentAt: string;
       to?: string;
     }[];
+    // Custom Requests (from Customer, Admin Manual, or MCP/WhatsApp Muse) & Phase SLA Tracking
+    customRequests?: {
+      id: string;
+      text: string;
+      source: 'CUSTOMER' | 'ADMIN' | 'WHATSAPP_MCP';
+      author?: string;
+      createdAt: string;
+    }[];
+    stageEnteredAt?: string;
   };
   isExample?: boolean;
   createdAt: string;
