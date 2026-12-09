@@ -421,6 +421,7 @@ export async function POST(request: Request) {
       subtotal: price,
       shippingFee: effectiveShippingFee,
       shippingRegion: validRegion,
+      shippingCourier: String(body.shippingCourier || shippingCarrier || '').trim() || undefined,
       total,
       status:
         existingOrder?.status === 'Dibayar — Data Belum Lengkap'
@@ -428,6 +429,15 @@ export async function POST(request: Request) {
           : 'Menunggu Pembayaran',
       paymentMethod: `${gwMeta.name} (QRIS, VA, E-Wallet, Kartu)`,
       ...(parsedStravaData ? { stravaData: parsedStravaData } : {}),
+      ...(body.shippingCourier || shippingCarrier
+        ? {
+            production: {
+              ...(existingOrder?.production || {}),
+              courier: String(body.shippingCourier || shippingCarrier).trim(),
+              courierName: String(body.shippingCourier || shippingCarrier).trim(),
+            },
+          }
+        : {}),
       createdAt: existingOrder?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };

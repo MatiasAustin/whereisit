@@ -33,8 +33,10 @@ import {
   Clock,
   Package,
   Calendar,
-  Check
+  Check,
+  Download
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { PreorderSheetImportModal } from '@/components/admin/orders/PreorderSheetImportModal';
 import { RequestEditModal } from '@/components/admin/orders/RequestEditModal';
 import { LIVE_VARIANTS } from '@/lib/preorderSheetParser';
@@ -149,6 +151,8 @@ export default function OrdersPage() {
   const [stravaFilter, setStravaFilter] = useState<string>('ALL');
   const [paymentFilter, setPaymentFilter] = useState<string>('ALL');
   const [channelFilter, setChannelFilter] = useState<string>('ALL');
+  const [productFilter, setProductFilter] = useState<string>('ALL');
+  const [variantFilter, setVariantFilter] = useState<string>('ALL');
   const [selectedStravaOrder, setSelectedStravaOrder] = useState<StravaPreOrder | null>(null);
   const [requestEditOrder, setRequestEditOrder] = useState<StravaPreOrder | null>(null);
 
@@ -940,6 +944,35 @@ export default function OrdersPage() {
     });
   }, [orders, activeTab, search]);
 
+  // Dynamic Product & Variant categories for Strava Pre-Orders
+  const productCategoryOptions = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const o of stravaOrders) {
+      const label =
+        o.productType === 'keychain-strava' || !o.productType
+          ? 'Keychain Custom Strava'
+          : o.productType;
+      map.set(label, (map.get(label) || 0) + 1);
+    }
+    return Array.from(map.entries()).map(([name, count]) => ({ name, count }));
+  }, [stravaOrders]);
+
+  const variantCategoryOptions = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const o of stravaOrders) {
+      const pLabel =
+        o.productType === 'keychain-strava' || !o.productType
+          ? 'Keychain Custom Strava'
+          : o.productType;
+      if (productFilter !== 'ALL' && pLabel !== productFilter) continue;
+      const vName = String(o.variationName || 'Lainnya').trim();
+      map.set(vName, (map.get(vName) || 0) + 1);
+    }
+    return Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [stravaOrders, productFilter]);
+
   // Filtered Strava Pre-Orders (incorporating all filters)
   const filteredStravaOrders = useMemo(() => {
     return stravaOrders.filter((o) => {
@@ -958,11 +991,27 @@ export default function OrdersPage() {
         if (ch !== channelFilter) return false;
       }
 
+      // Product Category Filter
+      if (productFilter !== 'ALL') {
+        const pLabel =
+          o.productType === 'keychain-strava' || !o.productType
+            ? 'Keychain Custom Strava'
+            : o.productType;
+        if (pLabel !== productFilter) return false;
+      }
+
+      // Variant Filter
+      if (variantFilter !== 'ALL') {
+        const vName = String(o.variationName || 'Lainnya').trim();
+        if (vName !== variantFilter) return false;
+      }
+
       // Search Filter
       if (search.trim()) {
         const q = search.toLowerCase();
         const invoice = (o.invoiceNo || o.paymentDetails?.invoiceNo || o.paymentDetails?.invoiceId || '').toLowerCase();
         const resi = (o.trackingNumber || o.production?.trackingNumber || o.production?.resiNumber || '').toLowerCase();
+        const courier = (o.shippingCourier || o.production?.courierName || o.production?.courier || '').toLowerCase();
         return (
           o.id.toLowerCase().includes(q) ||
           o.customer.fullName.toLowerCase().includes(q) ||
@@ -971,6 +1020,7 @@ export default function OrdersPage() {
           o.customer.address.toLowerCase().includes(q) ||
           invoice.includes(q) ||
           resi.includes(q) ||
+          courier.includes(q) ||
           (o.variationName || '').toLowerCase().includes(q) ||
           (o.stravaData?.eventName || '').toLowerCase().includes(q) ||
           (o.stravaData?.engravedText || '').toLowerCase().includes(q)
@@ -978,7 +1028,103 @@ export default function OrdersPage() {
       }
       return true;
     });
-  }, [stravaOrders, stravaFilter, paymentFilter, channelFilter, search]);
+  }, [stravaOrders, stravaFilter, paymentFilter, channelFilter, productFilter, variantFilter, search]);
+
+  const handleExportStravaOrders = (format: 'xlsx' | 'csv') => {
+    if (filteredStravaOrders.length === 0) {
+      showError('Tidak ada data pesanan yang cocok dengan filter untuk di-export.');
+      return;
+    }
+
+    const rows = filteredStravaOrders.map((o) => {
+      const parsedFormNotes = parseCustomerFormNotes(o.customer?.notes);
+      const orderQty = o.qty ?? o.paymentDetails?.qty ?? 1;
+      const orderUnitPrice = Number(o.unitPrice ?? o.price ?? 0);
+      const orderShipping = Number(o.shippingFee ?? 0);
+      const orderTotal = Number(o.total ?? orderUnitPrice + orderShipping);
+      const rawPay = String(o.paymentStatus || (o.paymentVerified ? 'Lunas' : 'Belum Bayar')).trim();
+      const isCancelledRow = o.status === 'Batal' || rawPay === 'Batal';
+      const isLunasRow =
+        !isCancelledRow &&
+        (rawPay === 'Lunas' ||
+          rawPay === 'PAID' ||
+          rawPay === 'VERIFIED' ||
+          (Boolean(o.paymentVerified) && rawPay !== 'DP'));
+      const orderPayStatus = isCancelledRow
+        ? 'Batal'
+        : isLunasRow
+        ? 'Lunas'
+        : rawPay === 'DP'
+        ? 'DP'
+        : 'Belum Bayar';
+      const orderDp = isLunasRow
+        ? orderTotal
+        : rawPay === 'DP'
+        ? Math.min(orderTotal, Math.max(0, Number(o.dpPaid ?? o.paymentDetails?.dpPaid ?? 0)))
+        : 0;
+      const orderRemaining = isCancelledRow || isLunasRow ? 0 : Math.max(0, orderTotal - orderDp);
+      const courier =
+        o.shippingCourier || o.production?.courierName || o.production?.courier || '';
+      const resi =
+        o.trackingNumber || o.production?.trackingNumber || o.production?.resiNumber || '';
+
+      return {
+        'Order ID': o.orderNumber || o.id,
+        Tanggal: new Date(o.createdAt).toLocaleDateString('id-ID'),
+        Pemesan: o.customer.fullName,
+        WhatsApp: o.customer.phone,
+        Email: o.customer.email,
+        Produk:
+          o.productType === 'keychain-strava' || !o.productType
+            ? 'Keychain Custom Strava'
+            : o.productType,
+        Varian: o.variationName,
+        Qty: orderQty,
+        'Harga Item': orderUnitPrice,
+        Ongkir: orderShipping,
+        'Total Bayar': orderTotal,
+        'Dibayar / DP': orderDp,
+        'Sisa Bayar': orderRemaining,
+        'Status Pembayaran': orderPayStatus,
+        'Tahap Produksi': o.status,
+        Channel: o.channel || o.paymentDetails?.channel || 'Direct TF',
+        Ekspedisi: courier || '-',
+        'No. Resi': resi || '-',
+        'Tanggal Kirim': o.shippedAt || o.production?.shippedAt || '-',
+        'Estimasi Selesai':
+          o.estimatedCompletionDate || o.production?.estimatedCompletionDate || '-',
+        'Nama Cetak Keychain':
+          o.stravaData?.keychainName || parsedFormNotes.keychainName || o.customer.fullName,
+        'Nama Event': o.stravaData?.eventName || '-',
+        'Pace / EG': o.stravaData?.pace || '-',
+        'Warna Route': o.stravaData?.routeColor || '-',
+        'Link Strava': o.stravaData?.stravaUrl || parsedFormNotes.stravaUrl || '-',
+        'Logo Event': o.stravaData?.eventLogoUrl || '-',
+        'Alamat Kirim': o.customer.address,
+        Kota: o.customer.city || o.shippingRegion || '-',
+      };
+    });
+
+    const stamp = new Date().toISOString().split('T')[0];
+    const ws = XLSX.utils.json_to_sheet(rows);
+    if (format === 'xlsx') {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Orders');
+      XLSX.writeFile(wb, `whereisit-orders-${stamp}.xlsx`);
+    } else {
+      const csv = XLSX.utils.sheet_to_csv(ws);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `whereisit-orders-${stamp}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+    showSuccess(`${rows.length} data pesanan berhasil di-export (${format.toUpperCase()})!`);
+  };
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -1250,6 +1396,27 @@ export default function OrdersPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              {/* Export Data Buttons */}
+              <button
+                type="button"
+                onClick={() => handleExportStravaOrders('xlsx')}
+                className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 hover:bg-emerald-600 hover:text-white transition-colors flex items-center gap-1.5 shadow-xs"
+                title="Export data pesanan sesuai filter aktif ke Excel (.xlsx)"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Excel</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleExportStravaOrders('csv')}
+                className="px-3.5 py-2 rounded-xl bg-white border border-[#DDD5C7] text-xs font-semibold text-[#44505C] hover:bg-[#FAF8F5] transition-colors flex items-center gap-1.5 shadow-xs"
+                title="Export data pesanan sesuai filter aktif ke CSV"
+              >
+                <FileText className="w-3.5 h-3.5 text-[#5C7489]" />
+                <span>CSV</span>
+              </button>
+
               {/* Task 1: Import Sheet Button */}
               <button
                 onClick={() => setShowPreorderImportModal(true)}
@@ -1344,11 +1511,83 @@ export default function OrdersPage() {
                   </button>
                 ))}
               </div>
+              {/* Product & Variant Category Filters */}
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#F0EBE3]">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <span className="text-[10px] uppercase font-bold text-[#7A8B99] shrink-0 mr-1">
+                    Produk:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProductFilter('ALL');
+                      setVariantFilter('ALL');
+                    }}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                      productFilter === 'ALL'
+                        ? 'bg-[#5C7489] text-white'
+                        : 'bg-[#FAF8F5] text-[#556473] hover:bg-[#ECE6DC]'
+                    }`}
+                  >
+                    Semua Produk ({stravaOrders.length})
+                  </button>
+                  {productCategoryOptions.map((prod) => (
+                    <button
+                      key={prod.name}
+                      type="button"
+                      onClick={() => {
+                        setProductFilter(prod.name);
+                        setVariantFilter('ALL');
+                      }}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                        productFilter === prod.name
+                          ? 'bg-[#5C7489] text-white'
+                          : 'bg-[#FAF8F5] text-[#556473] hover:bg-[#ECE6DC]'
+                      }`}
+                    >
+                      {prod.name} ({prod.count})
+                    </button>
+                  ))}
+                </div>
+
+                <span className="hidden sm:inline text-[#DDD5C7]">|</span>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  <span className="text-[10px] uppercase font-bold text-[#7A8B99] shrink-0 mr-1">
+                    Varian:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setVariantFilter('ALL')}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                      variantFilter === 'ALL'
+                        ? 'bg-[#14191F] text-white'
+                        : 'bg-[#FAF8F5] text-[#556473] hover:bg-[#ECE6DC]'
+                    }`}
+                  >
+                    Semua Varian
+                  </button>
+                  {variantCategoryOptions.map((v) => (
+                    <button
+                      key={v.name}
+                      type="button"
+                      onClick={() => setVariantFilter(v.name)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors whitespace-nowrap ${
+                        variantFilter === v.name
+                          ? 'bg-[#14191F] text-white'
+                          : 'bg-[#FAF8F5] text-[#556473] hover:bg-[#ECE6DC]'
+                      }`}
+                    >
+                      {v.name} ({v.count})
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            {/* TASK 3: TABLE WITH 17 COLUMNS */}
+            {/* TASK 3: TABLE WITH 19 COLUMNS (INCLUDING EKSPEDISI) */}
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[1400px]">
+              <table className="w-full text-left text-xs min-w-[1520px]">
                 <thead className="bg-[#FAF8F5] text-[#7A8B99] font-bold uppercase tracking-wider text-[10px] border-b border-[#ECE6DC]">
                   <tr>
                     <th className="px-4 py-3.5">Order ID</th>
@@ -1365,6 +1604,7 @@ export default function OrdersPage() {
                     <th className="px-3 py-3.5">Status Data Strava</th>
                     <th className="px-3 py-3.5">Tahap Produksi</th>
                     <th className="px-3 py-3.5">Channel</th>
+                    <th className="px-3 py-3.5">Ekspedisi</th>
                     <th className="px-3 py-3.5">No. Resi</th>
                     <th className="px-3 py-3.5">Tanggal Kirim</th>
                     <th className="px-3 py-3.5">Estimasi Selesai</th>
@@ -1374,13 +1614,13 @@ export default function OrdersPage() {
                 <tbody className="divide-y divide-[#F0EBE3]">
                   {loadingStrava ? (
                     <tr>
-                      <td colSpan={17} className="px-6 py-8 text-center text-[#7A8B99]">
+                      <td colSpan={19} className="px-6 py-8 text-center text-[#7A8B99]">
                         Memuat data pesanan Strava...
                       </td>
                     </tr>
                   ) : filteredStravaOrders.length === 0 ? (
                     <tr>
-                      <td colSpan={17} className="px-6 py-8 text-center text-[#7A8B99]">
+                      <td colSpan={19} className="px-6 py-8 text-center text-[#7A8B99]">
                         Tidak ada pesanan Strava yang cocok dengan filter saat ini.
                       </td>
                     </tr>
@@ -1422,6 +1662,8 @@ export default function OrdersPage() {
                         : 0;
                       const orderRemaining = isCancelledRow || isLunasRow ? 0 : Math.max(0, orderTotal - orderDp);
                       const orderChannel = o.channel || o.paymentDetails?.channel || 'Direct TF';
+                      const orderCourier =
+                        o.shippingCourier || o.production?.courierName || o.production?.courier || '';
                       const orderResi = o.trackingNumber || o.production?.trackingNumber || o.production?.resiNumber || '';
                       const orderShippedAt = o.shippedAt || o.production?.shippedAt || '';
                       const orderEstDate = o.estimatedCompletionDate || o.production?.estimatedCompletionDate || '';
@@ -1583,6 +1825,18 @@ export default function OrdersPage() {
                           {/* 13. CHANNEL */}
                           <td className="px-3 py-3.5 whitespace-nowrap font-semibold text-[#5C7489]">
                             {orderChannel}
+                          </td>
+
+                          {/* 13b. EKSPEDISI */}
+                          <td className="px-3 py-3.5 whitespace-nowrap">
+                            {orderCourier ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EDF3F7] border border-[#C5D5E2] text-[#3E5161] text-[11px] font-bold">
+                                <Truck className="w-3 h-3 text-[#5C7489]" />
+                                <span>{orderCourier}</span>
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-[#9AA7B2]">-</span>
+                            )}
                           </td>
 
                           {/* 14. NO. RESI */}

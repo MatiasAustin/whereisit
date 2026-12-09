@@ -254,6 +254,9 @@ export default function MayarCheckoutModal({
           variationId: selectedVarId,
           shippingRegion,
           shippingFee: currentShippingFee,
+          shippingCourier: selectedShipping
+            ? `${selectedShipping.courierName} ${selectedShipping.serviceName}`.trim()
+            : undefined,
           eventLogoUrl: eventLogoUrl.trim() || undefined,
           voucherCode: appliedVoucher?.code || undefined,
           existingOrderId: createdOrder?.orderId,
