@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, Send, Loader2, AlertTriangle, MessageCircle } from 'lucide-react';
+import { X, Send, Loader2, AlertTriangle, MessageCircle, CheckCircle2, History } from 'lucide-react';
 import { StravaPreOrder } from '@/types';
 import { useToast } from '@/lib/toastContext';
 
@@ -97,6 +97,9 @@ export function RequestEditModal({ isOpen, order, onClose, onSent }: RequestEdit
 
   const activePreset =
     EDIT_CASE_PRESETS.find((c) => c.id === selectedId) || EDIT_CASE_PRESETS[0];
+  const editRequestCount = Number(order.production?.editRequestCount || 0);
+  const lastEditRequestAt = order.production?.lastEditRequestAt || '';
+  const editRequestHistory = order.production?.editRequestHistory || [];
   const finalTitle =
     selectedId === 'custom' && customTitle.trim() ? customTitle.trim() : activePreset.caseTitle;
 
@@ -170,6 +173,54 @@ export function RequestEditModal({ isOpen, order, onClose, onSent }: RequestEdit
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 text-xs">
+          {/* Request Edit History & Sent Badge */}
+          {editRequestCount > 0 && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-bold text-amber-950">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>Request Edit Sudah Terkirim {editRequestCount}x</span>
+                </span>
+                {lastEditRequestAt && (
+                  <span className="font-mono text-[10px] text-amber-800">
+                    Terakhir:{' '}
+                    {new Date(lastEditRequestAt).toLocaleString('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                )}
+              </div>
+
+              {editRequestHistory.length > 0 && (
+                <div className="space-y-1.5 pl-2.5 border-l-2 border-amber-300 max-h-32 overflow-y-auto">
+                  {editRequestHistory.map((h, i) => (
+                    <div key={i} className="text-[11px] bg-white/80 p-2 rounded-lg">
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-[#7A8B99]">
+                        <span className="font-bold text-amber-900 inline-flex items-center gap-1">
+                          <History className="w-3 h-3" />
+                          <span>#{i + 1} {h.via ? `(${h.via})` : ''}</span>
+                        </span>
+                        <span className="font-mono">
+                          {new Date(h.sentAt).toLocaleString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <p className="font-semibold text-[#14191F] mt-0.5">{h.title}</p>
+                      {h.note && <p className="text-[10px] text-[#556473] mt-0.5">Catatan: {h.note}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Case Selector Pills */}
           <div className="space-y-2">
             <label className="block font-bold text-[#44505C]">

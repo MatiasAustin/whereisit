@@ -1047,8 +1047,25 @@ export async function POST(request: Request) {
           customMessage: customNote || preset.instruction,
         }).catch(() => {});
 
+        const nowIso = new Date().toISOString();
+        const prevCount = Number(order.production?.editRequestCount || 0);
+        const nextCount = prevCount + 1;
+        const prevHistory = Array.isArray(order.production?.editRequestHistory)
+          ? order.production.editRequestHistory
+          : [];
+        const nextHistory = [
+          ...prevHistory,
+          {
+            title: caseTitle,
+            note: customNote || undefined,
+            sentAt: nowIso,
+            to: order.customer?.email || '',
+            via: 'MCP',
+          },
+        ];
+
         const stamp = new Date().toLocaleDateString('id-ID');
-        const noteLine = `[Request Edit via MCP ${stamp}] ${caseTitle}${customNote ? ` — ${customNote}` : ''}`;
+        const noteLine = `[Request Edit #${nextCount} via MCP ${stamp}] ${caseTitle}${customNote ? ` — ${customNote}` : ''}`;
         const existingNotes = order.production?.adminNotes || '';
         const nextNotes = existingNotes ? `${existingNotes}\n${noteLine}` : noteLine;
 
@@ -1058,6 +1075,10 @@ export async function POST(request: Request) {
           {
             production: {
               ...(order.production || {}),
+              editRequestCount: nextCount,
+              lastEditRequestAt: nowIso,
+              lastEditRequestTitle: caseTitle,
+              editRequestHistory: nextHistory,
               adminNotes: nextNotes,
               internalAdminNotes: nextNotes,
             },

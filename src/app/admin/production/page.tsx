@@ -783,6 +783,19 @@ export default function ProductionPage() {
                               </div>
                             )}
 
+                            {Number(order.production?.editRequestCount || 0) > 0 && (
+                              <div
+                                className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-bold ml-1"
+                                title={
+                                  order.production?.lastEditRequestTitle
+                                    ? `Request Edit terakhir: ${order.production.lastEditRequestTitle}`
+                                    : 'Email Request Edit Data sudah dikirim'
+                                }
+                              >
+                                <span>✉ Req Edit ({order.production?.editRequestCount}x)</span>
+                              </div>
+                            )}
+
                             {customReqs.length > 0 && (
                               <div className="mt-1.5 p-2 rounded-lg bg-purple-50 border border-purple-200 text-purple-950 text-[10px] space-y-0.5">
                                 <div className="flex items-center justify-between gap-1 font-bold text-purple-800">

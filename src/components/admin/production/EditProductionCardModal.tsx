@@ -280,10 +280,18 @@ export function EditProductionCardModal({
               type="button"
               onClick={() => setShowRequestEditModal(true)}
               className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              title="Kirim email permintaan perbaikan data ke customer (Link Strava privat, WA tidak aktif, dll)"
+              title={
+                order.production?.lastEditRequestAt
+                  ? `Terakhir dikirim: ${order.production.lastEditRequestTitle || 'Request Edit'} (${new Date(order.production.lastEditRequestAt).toLocaleString('id-ID')})`
+                  : 'Kirim email permintaan perbaikan data ke customer (Link Strava privat, WA tidak aktif, dll)'
+              }
             >
               <AlertCircle className="w-3.5 h-3.5" />
-              <span>Request Edit Data</span>
+              <span>
+                {Number(order.production?.editRequestCount || 0) > 0
+                  ? `Request Edit (${order.production?.editRequestCount}x)`
+                  : 'Request Edit Data'}
+              </span>
             </button>
             <a
               href={waUrl}

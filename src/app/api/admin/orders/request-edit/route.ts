@@ -65,9 +65,26 @@ export async function POST(request: Request) {
       customMessage: customNote || caseInstruction,
     }).catch(() => {});
 
-    // Record note in admin notes & optionally set status to Dibayar — Data Belum Lengkap
+    // Record note in admin notes & structured editRequestHistory
+    const nowIso = new Date().toISOString();
+    const prevCount = Number(order.production?.editRequestCount || 0);
+    const nextCount = prevCount + 1;
+    const prevHistory = Array.isArray(order.production?.editRequestHistory)
+      ? order.production.editRequestHistory
+      : [];
+    const nextHistory = [
+      ...prevHistory,
+      {
+        title: caseTitle,
+        note: customNote || undefined,
+        sentAt: nowIso,
+        to: customerEmail,
+        via: 'Admin Dashboard',
+      },
+    ];
+
     const stamp = new Date().toLocaleDateString('id-ID');
-    const noteLine = `[Request Edit ${stamp}] ${caseTitle}${customNote ? ` — ${customNote}` : ''}`;
+    const noteLine = `[Request Edit #${nextCount} ${stamp}] ${caseTitle}${customNote ? ` — ${customNote}` : ''}`;
     const existingNotes = order.production?.adminNotes || '';
     const nextNotes = existingNotes ? `${existingNotes}\n${noteLine}` : noteLine;
 
@@ -79,6 +96,10 @@ export async function POST(request: Request) {
         shippingFee: order.shippingFee,
         production: {
           ...(order.production || {}),
+          editRequestCount: nextCount,
+          lastEditRequestAt: nowIso,
+          lastEditRequestTitle: caseTitle,
+          editRequestHistory: nextHistory,
           adminNotes: nextNotes,
           internalAdminNotes: nextNotes,
         },
@@ -89,7 +110,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `Email Request Edit ("${caseTitle}") berhasil dikirim ke ${customerEmail}!`,
+      message: `Email Request Edit #${nextCount} ("${caseTitle}") berhasil dikirim ke ${customerEmail}!`,
+      editRequestCount: nextCount,
+      lastEditRequestAt: nowIso,
     });
   } catch (err: any) {
     return NextResponse.json(

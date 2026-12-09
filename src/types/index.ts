@@ -527,6 +527,17 @@ export interface StravaPreOrder {
       createdAt: string;
     }[];
     stageEnteredAt?: string;
+    // Request Edit Data Tracking & History
+    editRequestCount?: number;
+    lastEditRequestAt?: string;
+    lastEditRequestTitle?: string;
+    editRequestHistory?: {
+      title: string;
+      note?: string;
+      sentAt: string;
+      to?: string;
+      via?: string;
+    }[];
   };
   isExample?: boolean;
   createdAt: string;
