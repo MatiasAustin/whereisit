@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getCustomers, createCustomer } from '@/lib/storage';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET() {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const customers = await getCustomers();
     return NextResponse.json({ success: true, data: customers });
   } catch (error) {
@@ -15,6 +19,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const body = await request.json();
     if (!body.firstName || !body.email) {
       return NextResponse.json({ success: false, error: 'First name and email are required' }, { status: 400 });

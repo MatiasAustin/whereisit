@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 import { getJournalArticles, updateJournalArticle, createJournalArticle, deleteJournalArticle } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const body = await request.json();
     if (!body.title || !body.excerpt) {
       return NextResponse.json({ success: false, error: 'Title and excerpt are required' }, { status: 400 });
@@ -37,6 +41,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const body = await request.json();
     const { id, ...updates } = body;
     if (!id) {
@@ -54,6 +61,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) {

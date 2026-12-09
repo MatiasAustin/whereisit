@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getInspoList, createInspoItem, updateInspoItem, deleteInspoItem } from '@/lib/storage';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -8,7 +9,7 @@ export const revalidate = 0;
 async function checkAdminAuth() {
   const cookieStore = await cookies();
   const session = cookieStore.get('whereisit_admin_session');
-  return Boolean(session && session.value === 'authenticated');
+  return Boolean(verifyAdminSessionToken(session?.value));
 }
 
 export async function GET() {

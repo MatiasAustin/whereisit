@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 import {
   getStravaOrderById,
   updateStravaOrderStatus,
@@ -8,6 +9,20 @@ import {
 
 export async function POST(request: Request) {
   try {
+    // SECURITY: Never allow public payment simulation in production
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json(
+        { success: false, error: 'Payment simulation is disabled in production.' },
+        { status: 403 }
+      );
+    }
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Admin session required.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const { orderId, provider = 'mayar' } = body;
 

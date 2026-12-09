@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import crypto from 'crypto';
 import {
   AdminRole,
@@ -16,7 +17,7 @@ export const revalidate = 0;
 
 async function isAuthenticatedAdmin() {
   const cookieStore = await cookies();
-  return cookieStore.get('whereisit_admin_session')?.value === 'authenticated';
+  return Boolean(verifyAdminSessionToken(cookieStore.get('whereisit_admin_session')?.value));
 }
 
 export async function GET() {

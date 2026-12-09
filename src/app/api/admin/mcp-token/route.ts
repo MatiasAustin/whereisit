@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import crypto from 'crypto';
 import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
 
@@ -30,7 +31,7 @@ function maskToken(token: string): string {
 async function requireAdmin() {
   const cookieStore = await cookies();
   const session = cookieStore.get('whereisit_admin_session');
-  return Boolean(session && session.value === 'authenticated');
+  return Boolean(verifyAdminSessionToken(session?.value));
 }
 
 async function readSupabaseToken(): Promise<{

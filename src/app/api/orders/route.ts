@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 import { getOrders, createOrder, updateOrderStatus, deleteOrder } from '@/lib/storage';
 import { syncPendingOrdersWithMayar } from '@/lib/mayarSync';
 
@@ -7,6 +8,9 @@ export const revalidate = 0;
 
 export async function GET() {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     await syncPendingOrdersWithMayar();
     const orders = await getOrders();
     return NextResponse.json({ success: true, data: orders });
@@ -42,6 +46,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const body = await request.json();
     const { id, orderStatus, paymentStatus } = body;
     if (!id || !orderStatus) {
@@ -61,6 +68,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) {

@@ -9,6 +9,10 @@ import {
   verifyPasswordHash,
 } from '@/lib/adminTeam';
 import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
+import {
+  getAuthenticatedAdminUser,
+  setSignedAdminCookies,
+} from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -17,54 +21,18 @@ function setAdminCookies(
   response: NextResponse,
   userInfo: { name: string; email: string; role: string }
 ) {
-  const maxAge = 60 * 60 * 24 * 7;
-  response.cookies.set({
-    name: 'whereisit_admin_session',
-    value: 'authenticated',
-    path: '/',
-    httpOnly: true,
-    sameSite: 'lax',
-    maxAge,
-  });
-  response.cookies.set({
-    name: 'whereisit_admin_user',
-    value: encodeURIComponent(JSON.stringify(userInfo)),
-    path: '/',
-    httpOnly: true,
-    sameSite: 'lax',
-    maxAge,
-  });
+  setSignedAdminCookies(response, userInfo);
 }
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const session = cookieStore.get('whereisit_admin_session');
+  const verified = await getAuthenticatedAdminUser();
 
-  if (session && session.value === 'authenticated') {
-    let user = {
-      name: DEFAULT_ADMIN_USERNAME,
-      email: DEFAULT_ADMIN_EMAIL,
-      role: 'OWNER',
-    };
-    const rawUser = cookieStore.get('whereisit_admin_user')?.value;
-    if (rawUser) {
-      try {
-        const parsed = JSON.parse(decodeURIComponent(rawUser));
-        if (parsed?.email) {
-          user = {
-            name: parsed.name || DEFAULT_ADMIN_USERNAME,
-            email: parsed.email,
-            role: parsed.role || 'ADMIN',
-          };
-        }
-      } catch {}
-    }
-
+  if (verified) {
     return NextResponse.json({
       authenticated: true,
-      username: user.name,
-      email: user.email,
-      role: user.role,
+      username: verified.name || DEFAULT_ADMIN_USERNAME,
+      email: verified.email || DEFAULT_ADMIN_EMAIL,
+      role: verified.role || 'ADMIN',
     });
   }
 

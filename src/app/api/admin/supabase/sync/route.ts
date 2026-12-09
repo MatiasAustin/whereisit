@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
 import { INITIAL_PRODUCTS } from '@/lib/initialData';
 import {
@@ -27,7 +28,7 @@ export async function POST() {
   try {
     const cookieStore = await cookies();
     const session = cookieStore.get('whereisit_admin_session');
-    if (!session || session.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(session?.value)) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
     }
 

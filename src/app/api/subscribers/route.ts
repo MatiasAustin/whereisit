@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 import { getSubscribers, addSubscriber } from '@/lib/storage';
 
 export async function GET() {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const subs = await getSubscribers();
     return NextResponse.json({ success: true, data: subs });
   } catch (error) {

@@ -15,6 +15,7 @@ import { generateOrderId } from '@/lib/mayar';
 import { sendDesignPreviewEmail } from '@/lib/orderEmail';
 import { pushCustomerNotification } from '@/lib/customerNotifications';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import { StravaOrderStatus, StravaPreOrder } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ export const revalidate = 0;
 async function checkAdminAuth() {
   const cookieStore = await cookies();
   const session = cookieStore.get('whereisit_admin_session');
-  return Boolean(session && session.value === 'authenticated');
+  return Boolean(verifyAdminSessionToken(session?.value));
 }
 
 export async function GET() {

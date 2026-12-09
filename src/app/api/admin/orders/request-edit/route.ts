@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import { getStravaOrderById, updateStravaOrderStatus } from '@/lib/storage';
 import { sendOrderEditRequestEmail } from '@/lib/orderEmail';
 import { pushCustomerNotification } from '@/lib/customerNotifications';
@@ -10,7 +11,7 @@ export const revalidate = 0;
 export async function POST(request: Request) {
   try {
     const cookieStore = await cookies();
-    if (cookieStore.get('whereisit_admin_session')?.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(cookieStore.get('whereisit_admin_session')?.value)) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,24 +21,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Ukuran file melebihi batas 10MB' }, { status: 400 });
     }
 
-    // Validate type
-    const validMimes = [
-      'image/jpeg',
-      'image/png',
-      'image/webp',
-      'image/gif',
-      'image/svg+xml',
-      'image/x-icon',
-      'image/vnd.microsoft.icon',
-    ];
-    if (!validMimes.includes(file.type)) {
-      return NextResponse.json({ success: false, error: 'Format file harus JPG, PNG, WebP, GIF, SVG, atau ICO' }, { status: 400 });
+    // Validate type (SVG & ICO restricted to authenticated admins to prevent public Stored XSS)
+    const isAdmin = await isAdminAuthenticated();
+    const publicMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    const adminExtraMimes = ['image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon'];
+    const allowedMimes = isAdmin ? [...publicMimes, ...adminExtraMimes] : publicMimes;
+
+    if (!allowedMimes.includes(file.type)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: isAdmin
+            ? 'Format file harus JPG, PNG, WebP, GIF, SVG, atau ICO'
+            : 'Format file harus JPG, PNG, WebP, atau GIF',
+        },
+        { status: 400 }
+      );
     }
 
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    const ext = file.name.split('.').pop() || 'webp';
+    const MIME_TO_EXT: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/gif': 'gif',
+      'image/svg+xml': 'svg',
+      'image/x-icon': 'ico',
+      'image/vnd.microsoft.icon': 'ico',
+    };
+    const ext = MIME_TO_EXT[file.type] || 'webp';
     const filename = `studio-${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${ext}`;
 
     // 1. TIER 1: Try Supabase Storage (if configured)

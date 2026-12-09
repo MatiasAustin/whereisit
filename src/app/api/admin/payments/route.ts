@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import {
   getPaymentGatewaysConfig,
   savePaymentGatewaysConfig,
@@ -22,7 +23,7 @@ async function isAdminAuthenticated(): Promise<boolean> {
   try {
     const cookieStore = await cookies();
     const session = cookieStore.get('whereisit_admin_session');
-    return Boolean(session && session.value === 'authenticated');
+    return Boolean(verifyAdminSessionToken(session?.value));
   } catch {
     return false;
   }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 import { getDiscounts, createDiscount, updateDiscount, deleteDiscount } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
@@ -6,6 +7,9 @@ export const revalidate = 0;
 
 export async function GET() {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const discounts = await getDiscounts();
     return NextResponse.json({ success: true, data: discounts });
   } catch (error: any) {
@@ -15,6 +19,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const body = await request.json();
     if (!body.code || (body.type !== 'FREE_SHIPPING' && !body.value)) {
       return NextResponse.json({ success: false, error: 'Code and value are required' }, { status: 400 });
@@ -37,6 +44,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const body = await request.json();
     const { id, ...updates } = body;
     if (!id) {
@@ -54,6 +64,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) {

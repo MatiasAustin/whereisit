@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 import { getCharacterInquiries, createCharacterInquiry, updateCharacterInquiryStatus } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
@@ -6,6 +7,9 @@ export const revalidate = 0;
 
 export async function GET() {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const inquiries = await getCharacterInquiries();
     return NextResponse.json({ success: true, data: inquiries });
   } catch (error) {
@@ -39,6 +43,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const body = await request.json();
     const { id, status } = body;
     if (!id || !status) {

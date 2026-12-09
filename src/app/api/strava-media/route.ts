@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import { getStravaMediaConfig, updateStravaMediaConfig, getDefaultStravaMediaConfig } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function PUT(request: Request) {
   try {
     const cookieStore = await cookies();
     const session = cookieStore.get('whereisit_admin_session');
-    if (!session || session.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(session?.value)) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Admin session required' },
         { status: 401, headers: NO_CACHE_HEADERS }

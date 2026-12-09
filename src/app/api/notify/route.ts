@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import { addNotifyListEntry, getNotifyList } from '@/lib/storage';
 import { ALL_NOTIFY_PRODUCTS } from '@/data/stravaKeychainConfig';
 
@@ -7,7 +8,7 @@ export async function GET() {
   try {
     const cookieStore = await cookies();
     const session = cookieStore.get('whereisit_admin_session');
-    if (!session || session.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(session?.value)) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
     }
 

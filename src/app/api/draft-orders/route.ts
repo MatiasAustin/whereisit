@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 import { getDraftOrders, createDraftOrder } from '@/lib/storage';
 
 export const dynamic = 'force-dynamic';
@@ -6,6 +7,9 @@ export const revalidate = 0;
 
 export async function GET() {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const drafts = await getDraftOrders();
     return NextResponse.json({ success: true, data: drafts });
   } catch (error) {
@@ -15,6 +19,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     const body = await request.json();
     if (!body.customerName || !body.items || !body.items.length) {
       return NextResponse.json({ success: false, error: 'Customer name and items are required' }, { status: 400 });

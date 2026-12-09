@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import { getStravaOrderById, updateStravaOrderStatus } from '@/lib/storage';
 import {
   createOrderRevisionToken,
@@ -17,7 +18,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.whereisitofc.s
 export async function POST(request: Request) {
   try {
     const cookieStore = await cookies();
-    if (cookieStore.get('whereisit_admin_session')?.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(cookieStore.get('whereisit_admin_session')?.value)) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 

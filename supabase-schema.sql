@@ -326,29 +326,30 @@ BEGIN
   END LOOP;
 END $$;
 
--- 2. Public read policies for storefront browsing & dashboard updates
+-- 2. Hardened public READ-ONLY policies for storefront browsing (all writes go through service_role API routes)
 DROP POLICY IF EXISTS "public_read_products" ON public.products;
 DROP POLICY IF EXISTS "public_all_products" ON public.products;
-CREATE POLICY "public_all_products" ON public.products FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "public_read_products" ON public.products FOR SELECT TO anon, authenticated USING (true);
 
 DROP POLICY IF EXISTS "public_read_collections" ON public.collections;
 DROP POLICY IF EXISTS "public_all_collections" ON public.collections;
-CREATE POLICY "public_all_collections" ON public.collections FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "public_read_collections" ON public.collections FOR SELECT TO anon, authenticated USING (true);
 
+-- CRITICAL SECURITY: store_settings contains API keys (Brevo, Mayar, MCP token) & admin team hashes.
+-- Never expose store_settings to anon/authenticated; only backend service_role may read/write it.
 DROP POLICY IF EXISTS "public_read_settings" ON public.store_settings;
 DROP POLICY IF EXISTS "public_all_settings" ON public.store_settings;
-CREATE POLICY "public_all_settings" ON public.store_settings FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "public_read_reviews" ON public.product_reviews;
 DROP POLICY IF EXISTS "public_all_reviews" ON public.product_reviews;
-CREATE POLICY "public_all_reviews" ON public.product_reviews FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "public_read_reviews" ON public.product_reviews FOR SELECT TO anon, authenticated USING (status = 'APPROVED');
 
 DROP POLICY IF EXISTS "public_read_journal" ON public.journal_articles;
 DROP POLICY IF EXISTS "public_all_journal" ON public.journal_articles;
-CREATE POLICY "public_all_journal" ON public.journal_articles FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "public_read_journal" ON public.journal_articles FOR SELECT TO anon, authenticated USING (status = 'PUBLISHED');
 
+-- Discounts validated server-side via /api/discounts/validate (service_role only)
 DROP POLICY IF EXISTS "public_all_discounts" ON public.discounts;
-CREATE POLICY "public_all_discounts" ON public.discounts FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 -- 3. Secure Strava Pre-Orders Privacy
 -- CRITICAL SECURITY: Direct anonymous SELECT on strava_orders is REVOKED to protect customer privacy (phone, address, Strava URLs).

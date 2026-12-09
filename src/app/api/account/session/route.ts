@@ -17,6 +17,7 @@ import {
   verifyPasswordHash,
 } from '@/lib/adminTeam';
 import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
+import { setSignedAdminCookies } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -32,28 +33,16 @@ function attachSessionCookies(
     value: createUserSessionToken(user),
     path: '/',
     httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
     maxAge,
   });
 
   if (adminRole) {
-    response.cookies.set({
-      name: 'whereisit_admin_session',
-      value: 'authenticated',
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 7,
-    });
-    response.cookies.set({
-      name: 'whereisit_admin_user',
-      value: encodeURIComponent(
-        JSON.stringify({ name: user.name, email: user.email, role: adminRole })
-      ),
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      maxAge: 60 * 60 * 24 * 7,
+    setSignedAdminCookies(response, {
+      name: user.name,
+      email: user.email,
+      role: adminRole,
     });
   }
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import { getStravaMediaConfig, updateStravaMediaConfig } from '@/lib/storage';
 import { STRAVA_PRODUCT_CONFIG } from '@/data/stravaKeychainConfig';
 import { StravaVariation } from '@/types';
@@ -16,7 +17,7 @@ const NO_CACHE_HEADERS = {
 async function checkAdminAuth() {
   const cookieStore = await cookies();
   const session = cookieStore.get('whereisit_admin_session');
-  return Boolean(session && session.value === 'authenticated');
+  return Boolean(verifyAdminSessionToken(session?.value));
 }
 
 export async function GET() {

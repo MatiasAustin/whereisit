@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getStoreSettings, updateStoreSettings } from '@/lib/storage';
 import { resolveSupabaseCredentials } from '@/lib/supabaseServer';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -36,6 +37,12 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Admin session required' },
+        { status: 401, headers: NO_CACHE_HEADERS }
+      );
+    }
     const body = await request.json();
     const creds = await resolveSupabaseCredentials();
     const updated = await updateStoreSettings(body);

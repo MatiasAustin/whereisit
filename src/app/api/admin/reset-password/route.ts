@@ -26,13 +26,12 @@ export async function POST(request: Request) {
       );
 
       if (!member) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Email ${email} tidak terdaftar sebagai Tim Admin aktif.`,
-          },
-          { status: 404 }
-        );
+        // Neutral response to prevent admin email enumeration
+        return NextResponse.json({
+          success: true,
+          message:
+            'Jika email terdaftar sebagai Tim Admin aktif, link reset password telah dikirim ke Inbox/Spam.',
+        });
       }
 
       const supabase = await getResolvedSupabaseServerClient();
@@ -46,10 +45,10 @@ export async function POST(request: Request) {
         );
       }
 
-      const origin =
-        request.headers.get('origin') ||
-        process.env.NEXT_PUBLIC_SITE_URL ||
-        'https://www.whereisitofc.store';
+      // SECURITY: Always use trusted canonical site URL, never raw Origin header
+      const trustedOrigin = (
+        process.env.NEXT_PUBLIC_SITE_URL || 'https://www.whereisitofc.store'
+      ).replace(/\/+$/, '');
 
       // Ensure user exists in Supabase Auth so recovery email can be sent (gratis via Supabase Auth)
       await supabase.auth.admin
@@ -61,7 +60,7 @@ export async function POST(request: Request) {
         .catch(() => {});
 
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${origin}/admin?reset=1`,
+        redirectTo: `${trustedOrigin}/admin?reset=1`,
       });
 
       if (error) {

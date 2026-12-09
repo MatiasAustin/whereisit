@@ -13,6 +13,7 @@ import {
 } from '@/lib/storage';
 import { generateOrderId } from '@/lib/mayar';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 import { StravaOrderStatus, StravaPreOrder } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -92,7 +93,7 @@ export async function GET(request: Request) {
     // Case 2: Admin fetching all Strava pre-orders
     const cookieStore = await cookies();
     const session = cookieStore.get('whereisit_admin_session');
-    if (!session || session.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(session?.value)) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
     }
 
@@ -109,7 +110,7 @@ export async function PATCH(request: Request) {
     // Admin verification
     const cookieStore = await cookies();
     const session = cookieStore.get('whereisit_admin_session');
-    if (!session || session.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(session?.value)) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
     }
 
@@ -219,7 +220,7 @@ export async function POST(request: Request) {
     // Admin verification
     const cookieStore = await cookies();
     const session = cookieStore.get('whereisit_admin_session');
-    if (!session || session.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(session?.value)) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
     }
 
@@ -362,7 +363,7 @@ export async function DELETE(request: Request) {
     // Admin verification
     const cookieStore = await cookies();
     const session = cookieStore.get('whereisit_admin_session');
-    if (!session || session.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(session?.value)) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
     }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getPublicProductionQueue, updateQueueSettings } from '@/lib/storage';
 import { cookies } from 'next/headers';
+import { verifyAdminSessionToken } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -20,7 +21,7 @@ export async function PATCH(request: Request) {
     // Admin protection check
     const cookieStore = await cookies();
     const session = cookieStore.get('whereisit_admin_session');
-    if (!session || session.value !== 'authenticated') {
+    if (!verifyAdminSessionToken(session?.value)) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
     }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getReviews, updateReviewStatus } from '@/lib/storage';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -15,6 +16,9 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
     const body = await request.json();
     const { id, status } = body;
     if (!id || !status) {

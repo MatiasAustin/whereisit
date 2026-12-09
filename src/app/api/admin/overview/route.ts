@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 import { 
   getProducts, 
   getOrders, 
@@ -16,6 +17,9 @@ export const revalidate = 0;
 
 export async function GET() {
   try {
+    if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+  }
     await syncPendingOrdersWithMayar();
     const products = await getProducts();
     const orders = await getOrders();
