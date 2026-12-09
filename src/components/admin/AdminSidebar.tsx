@@ -119,6 +119,7 @@ export function AdminSidebar({ isOpen = false, onClose }: AdminSidebarProps) {
         { name: 'Email Notifikasi', href: '/admin/marketing/email' },
         { name: 'Kurir & Ongkir', href: '/admin/settings/shipping' },
         { name: 'Database Supabase', href: '/admin/settings/database' },
+        { name: 'MCP / Integrasi', href: '/admin/settings/mcp' },
       ],
     },
   ];
