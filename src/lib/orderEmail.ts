@@ -74,11 +74,12 @@ export interface EmailNotificationConfig {
   updatedAt: string;
 }
 
-async function getAdminCopyRecipients(
+export async function getAdminCopyRecipients(
   cfg: EmailNotificationConfig,
-  excludeEmail?: string
+  excludeEmail?: string,
+  forceInclude: boolean = false
 ): Promise<string[]> {
-  if (!cfg.ccAdminOnAllEmails) return [];
+  if (!forceInclude && !cfg.ccAdminOnAllEmails) return [];
   const excluded = String(excludeEmail || '').trim().toLowerCase();
 
   // If admin specified custom CC email(s) (comma-separated supported), use those
@@ -107,6 +108,15 @@ async function getAdminCopyRecipients(
   return fallback && fallback.includes('@') && fallback !== excluded ? [fallback] : [];
 }
 
+function mergeUniqueEmails(listA: string[], extra?: string[], excludeEmail?: string): string[] {
+  const excluded = String(excludeEmail || '').trim().toLowerCase();
+  const combined = [...listA, ...(extra || [])]
+    .flatMap((s) => String(s || '').split(/[,;\s]+/))
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.includes('@') && e !== excluded);
+  return Array.from(new Set(combined));
+}
+
 export interface OrderEmailPayload {
   toEmail: string;
   customerName: string;
@@ -117,6 +127,8 @@ export interface OrderEmailPayload {
   total: number;
   paymentStatus: 'LUNAS' | 'PENDING';
   paymentUrl?: string;
+  ccEmails?: string[];
+  forceAdminCopy?: boolean;
 }
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.whereisitofc.store';
@@ -282,7 +294,11 @@ export async function sendOrderConfirmationEmail(
   }
 
   const { subject, html } = buildOrderEmailHtml(payload);
-  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
+  const adminBcc = mergeUniqueEmails(
+    await getAdminCopyRecipients(cfg, toEmail, Boolean(payload.forceAdminCopy)),
+    payload.ccEmails,
+    toEmail
+  );
 
   try {
     if (cfg.provider === 'brevo') {
@@ -353,6 +369,8 @@ export interface OrderStatusEmailPayload {
   description: string;
   courier?: string;
   trackingNumber?: string;
+  ccEmails?: string[];
+  forceAdminCopy?: boolean;
 }
 
 export async function sendOrderStatusUpdateEmail(
@@ -427,7 +445,11 @@ export async function sendOrderStatusUpdateEmail(
     </div>
   </div>`;
 
-  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
+  const adminBcc = mergeUniqueEmails(
+    await getAdminCopyRecipients(cfg, toEmail, Boolean(payload.forceAdminCopy)),
+    payload.ccEmails,
+    toEmail
+  );
 
   try {
     if (cfg.provider === 'brevo') {
@@ -669,6 +691,8 @@ export interface OrderEditRequestEmailPayload {
   customNote?: string;
   reviseUrl?: string;
   whatsappAdminUrl?: string;
+  ccEmails?: string[];
+  forceAdminCopy?: boolean;
 }
 
 const REVISION_SECRET =
@@ -769,7 +793,11 @@ export async function sendOrderEditRequestEmail(
     </div>
   </div>`;
 
-  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
+  const adminBcc = mergeUniqueEmails(
+    await getAdminCopyRecipients(cfg, toEmail, Boolean(payload.forceAdminCopy)),
+    payload.ccEmails,
+    toEmail
+  );
 
   try {
     if (cfg.provider === 'brevo') {
@@ -837,6 +865,8 @@ export interface DesignPreviewEmailPayload {
   designPreviewUrl: string;
   designerNote?: string;
   isRevisionUpdate?: boolean;
+  ccEmails?: string[];
+  forceAdminCopy?: boolean;
 }
 
 export async function sendDesignPreviewEmail(
@@ -925,7 +955,11 @@ export async function sendDesignPreviewEmail(
     </div>
   </div>`;
 
-  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
+  const adminBcc = mergeUniqueEmails(
+    await getAdminCopyRecipients(cfg, toEmail, Boolean(payload.forceAdminCopy)),
+    payload.ccEmails,
+    toEmail
+  );
 
   try {
     if (cfg.provider === 'brevo') {
@@ -1221,6 +1255,8 @@ export interface FeatureUpdateEmailPayload {
   ctaUrl: string;
   secondaryUrl?: string;
   secondaryLabel?: string;
+  ccEmails?: string[];
+  forceAdminCopy?: boolean;
 }
 
 export async function sendFeatureUpdateEmail(
@@ -1297,7 +1333,11 @@ export async function sendFeatureUpdateEmail(
     </div>
   </div>`;
 
-  const adminBcc = await getAdminCopyRecipients(cfg, toEmail);
+  const adminBcc = mergeUniqueEmails(
+    await getAdminCopyRecipients(cfg, toEmail, Boolean(payload.forceAdminCopy)),
+    payload.ccEmails,
+    toEmail
+  );
 
   try {
     if (cfg.provider === 'brevo') {

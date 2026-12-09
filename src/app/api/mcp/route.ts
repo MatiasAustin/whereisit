@@ -952,6 +952,11 @@ export async function POST(request: Request) {
         }).catch(() => {});
 
         let emailResult: { success: boolean; error?: string } = { success: false, error: 'Skipped' };
+        const extraCc = Array.isArray(args.ccEmails)
+          ? args.ccEmails.map((e: any) => String(e))
+          : args.ccEmail
+          ? [String(args.ccEmail)]
+          : undefined;
         if (sendEmail && current.customer?.email) {
           emailResult = await sendDesignPreviewEmail({
             toEmail: current.customer.email,
@@ -961,6 +966,8 @@ export async function POST(request: Request) {
             designPreviewUrl: previewUrl,
             designerNote: designerNote || undefined,
             isRevisionUpdate,
+            ccEmails: extraCc,
+            forceAdminCopy: true,
           });
           if (emailResult.success) {
             await updateStravaOrderStatus(
@@ -1021,6 +1028,11 @@ export async function POST(request: Request) {
           });
         }
 
+        const extraCc = Array.isArray(args.ccEmails)
+          ? args.ccEmails.map((e: any) => String(e))
+          : args.ccEmail
+          ? [String(args.ccEmail)]
+          : undefined;
         const emailRes = await sendOrderEditRequestEmail({
           toEmail: order.customer?.email || '',
           customerName: order.customer?.fullName || 'Pelanggan WhereIsIt',
@@ -1029,6 +1041,8 @@ export async function POST(request: Request) {
           caseTitle,
           caseInstruction: preset.instruction,
           customNote,
+          ccEmails: extraCc,
+          forceAdminCopy: true,
         });
 
         if (!emailRes.success) {
@@ -1115,8 +1129,53 @@ export async function POST(request: Request) {
         const orderNum = order.orderNumber || order.id;
         const toEmail = order.customer?.email || '';
         const customerName = order.customer?.fullName || 'Pelanggan WhereIsIt';
+        const extraCc = Array.isArray(args.ccEmails)
+          ? args.ccEmails.map((e: any) => String(e))
+          : args.ccEmail
+          ? [String(args.ccEmail)]
+          : undefined;
+
+        const recordFollowUpMeta = async (label: string) => {
+          const nowIso = new Date().toISOString();
+          const prevCount = Number(order.production?.followUpCount || 0);
+          const nextCount = prevCount + 1;
+          const prevHist = Array.isArray(order.production?.followUpHistory)
+            ? order.production.followUpHistory
+            : [];
+          await updateStravaOrderStatus(
+            order.id,
+            order.status,
+            {
+              production: {
+                ...(order.production || {}),
+                followUpCount: nextCount,
+                lastFollowUpAt: nowIso,
+                lastFollowUpType: type,
+                followUpHistory: [
+                  ...prevHist,
+                  { type, label: `${label} (MCP)`, sentAt: nowIso, to: toEmail },
+                ],
+              },
+            },
+            true,
+            true
+          ).catch(() => {});
+          return nextCount;
+        };
 
         if (type === 'PAYMENT_REMINDER') {
+          const rawPay = String(order.paymentStatus || '').trim();
+          const isPaid =
+            rawPay === 'Lunas' ||
+            rawPay === 'PAID' ||
+            rawPay === 'VERIFIED' ||
+            Boolean(order.paymentVerified);
+          if (isPaid || order.status === 'Batal') {
+            return jsonRpcResult(id, {
+              isError: true,
+              content: [{ type: 'text', text: 'Pesanan sudah Lunas/Batal, tidak perlu follow-up pembayaran.' }],
+            });
+          }
           const r = await sendOrderConfirmationEmail({
             toEmail,
             customerName,
@@ -1127,14 +1186,17 @@ export async function POST(request: Request) {
             total: Number(order.total || order.price || 0),
             paymentStatus: 'PENDING',
             paymentUrl: order.paymentDetails?.paymentUrl,
+            ccEmails: extraCc,
+            forceAdminCopy: true,
           });
+          if (r.success) await recordFollowUpMeta('Follow-up Pembayaran');
           return jsonRpcResult(id, {
             isError: !r.success,
             content: [
               {
                 type: 'text',
                 text: r.success
-                  ? `Follow-up pembayaran berhasil dikirim ke ${toEmail} (#${orderNum}).`
+                  ? `Follow-up pembayaran berhasil dikirim ke ${toEmail} + salinan ke Admin (#${orderNum}).`
                   : `Gagal kirim follow-up pembayaran: ${r.error}`,
               },
             ],
@@ -1158,14 +1220,17 @@ export async function POST(request: Request) {
               customMessage ||
               order.production.designPreviewNote ||
               'Pengingat ramah: preview desain keychain kamu masih menunggu approval agar segera masuk tahap cetak 3D!',
+            ccEmails: extraCc,
+            forceAdminCopy: true,
           });
+          if (r.success) await recordFollowUpMeta('Follow-up Approval Desain');
           return jsonRpcResult(id, {
             isError: !r.success,
             content: [
               {
                 type: 'text',
                 text: r.success
-                  ? `Follow-up approval desain berhasil dikirim ke ${toEmail} (#${orderNum}).`
+                  ? `Follow-up approval desain berhasil dikirim ke ${toEmail} + salinan ke Admin (#${orderNum}).`
                   : `Gagal kirim follow-up approval: ${r.error}`,
               },
             ],
@@ -1188,14 +1253,17 @@ export async function POST(request: Request) {
             ctaLabel: 'Upload Logo Event Sekarang',
             ctaUrl: reviseUrl,
             secondaryUrl: `${SITE_URL}/account`,
+            ccEmails: extraCc,
+            forceAdminCopy: true,
           });
+          if (r.success) await recordFollowUpMeta('Undangan Upload Logo Event');
           return jsonRpcResult(id, {
             isError: !r.success,
             content: [
               {
                 type: 'text',
                 text: r.success
-                  ? `Undangan upload Logo Event berhasil dikirim ke ${toEmail} (#${orderNum}).`
+                  ? `Undangan upload Logo Event berhasil dikirim ke ${toEmail} + salinan ke Admin (#${orderNum}).`
                   : `Gagal kirim undangan Logo Event: ${r.error}`,
               },
             ],
@@ -1219,7 +1287,10 @@ export async function POST(request: Request) {
           highlights: [],
           ctaLabel: 'Buka Dashboard Pesanan Saya',
           ctaUrl: `${SITE_URL}/account`,
+          ccEmails: extraCc,
+          forceAdminCopy: true,
         });
+        if (r.success) await recordFollowUpMeta(customSubject || 'Follow-up Custom');
         await pushCustomerNotification({
           email: toEmail,
           phone: order.customer?.phone,
@@ -1327,6 +1398,7 @@ export async function POST(request: Request) {
               ctaLabel,
               ctaUrl: ctaMode === 'REVISE_LOGO' ? reviseUrl : `${SITE_URL}/account`,
               secondaryUrl: ctaMode === 'REVISE_LOGO' ? `${SITE_URL}/account` : undefined,
+              forceAdminCopy: true,
             },
             { ...cfg, enabled: true }
           );
