@@ -39,6 +39,7 @@ import {
 import * as XLSX from 'xlsx';
 import { PreorderSheetImportModal } from '@/components/admin/orders/PreorderSheetImportModal';
 import { RequestEditModal } from '@/components/admin/orders/RequestEditModal';
+import { FollowUpModal } from '@/components/admin/orders/FollowUpModal';
 import { LIVE_VARIANTS } from '@/lib/preorderSheetParser';
 
 const STRAVA_STATUS_LIST: StravaOrderStatus[] = [
@@ -155,6 +156,7 @@ export default function OrdersPage() {
   const [variantFilter, setVariantFilter] = useState<string>('ALL');
   const [selectedStravaOrder, setSelectedStravaOrder] = useState<StravaPreOrder | null>(null);
   const [requestEditOrder, setRequestEditOrder] = useState<StravaPreOrder | null>(null);
+  const [followUpOrder, setFollowUpOrder] = useState<StravaPreOrder | null>(null);
 
   // Preorder Sheet Import Modal
   const [showPreorderImportModal, setShowPreorderImportModal] = useState(false);
@@ -1737,6 +1739,19 @@ export default function OrdersPage() {
                         </select>
                         <button
                           type="button"
+                          onClick={() => setFollowUpOrder(o)}
+                          className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-1 border ${
+                            orderPayStatus === 'Belum Bayar'
+                              ? 'bg-amber-50 border-amber-300 text-amber-800'
+                              : 'bg-white border-[#DDD5C7] text-[#3E5161]'
+                          }`}
+                          title="Follow-up customer via Email / WA"
+                        >
+                          <Bell className="w-3.5 h-3.5" />
+                          <span>Follow-up</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => openStravaDetail(o)}
                           className="px-3.5 py-2 rounded-xl bg-[#14191F] text-white text-xs font-bold shrink-0"
                         >
@@ -2040,6 +2055,19 @@ export default function OrdersPage() {
                                   <span>Verif Clicky</span>
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                onClick={() => setFollowUpOrder(o)}
+                                className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors shadow-xs inline-flex items-center gap-1 border ${
+                                  orderPayStatus === 'Belum Bayar'
+                                    ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
+                                    : 'bg-white hover:bg-[#FAF8F5] border-[#DDD5C7] text-[#3E5161]'
+                                }`}
+                                title="Follow-up customer via Email atau WhatsApp"
+                              >
+                                <Bell className="w-3.5 h-3.5" />
+                                <span>Follow-up</span>
+                              </button>
                               <button
                                 onClick={() => openStravaDetail(o)}
                                 className="px-3 py-1.5 rounded-xl bg-[#14191F] text-white hover:bg-[#5C7489] text-xs font-semibold transition-colors shadow-xs"
@@ -3701,6 +3729,16 @@ export default function OrdersPage() {
         isOpen={Boolean(requestEditOrder)}
         order={requestEditOrder}
         onClose={() => setRequestEditOrder(null)}
+        onSent={() => {
+          fetchStravaOrders();
+        }}
+      />
+
+      {/* Customer Follow-Up Modal (Pending Payment, Approval Reminder, Event Logo, Custom) */}
+      <FollowUpModal
+        isOpen={Boolean(followUpOrder)}
+        order={followUpOrder}
+        onClose={() => setFollowUpOrder(null)}
         onSent={() => {
           fetchStravaOrders();
         }}
