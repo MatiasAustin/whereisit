@@ -1743,12 +1743,18 @@ export default function OrdersPage() {
                           className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-1 border ${
                             orderPayStatus === 'Belum Bayar'
                               ? 'bg-amber-50 border-amber-300 text-amber-800'
+                              : Number(o.production?.followUpCount || 0) > 0
+                              ? 'bg-[#EDF3F7] border-[#C5D5E2] text-[#3E5161]'
                               : 'bg-white border-[#DDD5C7] text-[#3E5161]'
                           }`}
                           title="Follow-up customer via Email / WA"
                         >
                           <Bell className="w-3.5 h-3.5" />
-                          <span>Follow-up</span>
+                          <span>
+                            {Number(o.production?.followUpCount || 0) > 0
+                              ? `FU #${o.production?.followUpCount}`
+                              : 'Follow-up'}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -2061,12 +2067,22 @@ export default function OrdersPage() {
                                 className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors shadow-xs inline-flex items-center gap-1 border ${
                                   orderPayStatus === 'Belum Bayar'
                                     ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
+                                    : Number(o.production?.followUpCount || 0) > 0
+                                    ? 'bg-[#EDF3F7] hover:bg-[#DCE7F0] border-[#C5D5E2] text-[#3E5161]'
                                     : 'bg-white hover:bg-[#FAF8F5] border-[#DDD5C7] text-[#3E5161]'
                                 }`}
-                                title="Follow-up customer via Email atau WhatsApp"
+                                title={
+                                  o.production?.lastFollowUpAt
+                                    ? `Sudah di-follow-up ${o.production.followUpCount || 1}x (Terakhir: ${new Date(o.production.lastFollowUpAt).toLocaleString('id-ID')})`
+                                    : 'Follow-up customer via Email atau WhatsApp'
+                                }
                               >
                                 <Bell className="w-3.5 h-3.5" />
-                                <span>Follow-up</span>
+                                <span>
+                                  {Number(o.production?.followUpCount || 0) > 0
+                                    ? `Follow-up (${o.production?.followUpCount}x)`
+                                    : 'Follow-up'}
+                                </span>
                               </button>
                               <button
                                 onClick={() => openStravaDetail(o)}

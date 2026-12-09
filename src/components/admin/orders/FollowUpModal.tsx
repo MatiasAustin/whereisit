@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, Send, Loader2, Bell, MessageCircle } from 'lucide-react';
+import { X, Send, Loader2, Bell, MessageCircle, Clock, CheckCircle2 } from 'lucide-react';
 import { StravaPreOrder } from '@/types';
 import { useToast } from '@/lib/toastContext';
+
+const FOLLOWUP_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 jam jeda anti-spam
 
 type FollowUpType =
   | 'PAYMENT_REMINDER'
@@ -72,6 +74,37 @@ export function FollowUpModal({ isOpen, order, onClose, onSent }: FollowUpModalP
   }, [order]);
 
   if (!isOpen || !order) return null;
+
+  const rawPay = String(order.paymentStatus || '').trim();
+  const isPaid =
+    rawPay === 'Lunas' ||
+    rawPay === 'PAID' ||
+    rawPay === 'VERIFIED' ||
+    Boolean(order.paymentVerified);
+
+  const visibleOptions = FOLLOWUP_OPTIONS.filter((opt) => {
+    // Hide "Pending Bayar" option completely once the order is paid or cancelled
+    if (opt.id === 'PAYMENT_REMINDER' && (isPaid || order.status === 'Batal')) {
+      return false;
+    }
+    return true;
+  });
+
+  const followUpCount = Number(order.production?.followUpCount || 0);
+  const lastFollowUpAt = order.production?.lastFollowUpAt || '';
+  const followUpHistory = order.production?.followUpHistory || [];
+
+  let cooldownRemainingText = '';
+  if (lastFollowUpAt) {
+    const elapsedMs = Date.now() - new Date(lastFollowUpAt).getTime();
+    if (elapsedMs >= 0 && elapsedMs < FOLLOWUP_COOLDOWN_MS) {
+      const remMin = Math.ceil((FOLLOWUP_COOLDOWN_MS - elapsedMs) / 60000);
+      const h = Math.floor(remMin / 60);
+      const m = remMin % 60;
+      cooldownRemainingText = h > 0 ? `${h} jam ${m} menit` : `${m} menit`;
+    }
+  }
+  const isCooldownActive = Boolean(cooldownRemainingText);
 
   const orderNum = order.orderNumber || order.id;
   const customerName = order.customer?.fullName || 'Kak';
@@ -182,12 +215,68 @@ export function FollowUpModal({ isOpen, order, onClose, onSent }: FollowUpModalP
 
         {/* Body */}
         <div className="p-5 space-y-4 text-xs">
+          {/* Follow-up Count Badge & Anti-Spam Cooldown Notice */}
+          {followUpCount > 0 && (
+            <div className="p-3 rounded-2xl bg-[#EDF3F7] border border-[#C5D5E2] space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-bold text-[#14191F]">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Sudah Di-Follow-up {followUpCount}x</span>
+                </span>
+                {lastFollowUpAt && (
+                  <span className="font-mono text-[10px] text-[#5C7489]">
+                    Terakhir:{' '}
+                    {new Date(lastFollowUpAt).toLocaleString('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                )}
+              </div>
+
+              {isCooldownActive && (
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5">
+                  <Clock className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    Jeda anti-spam (6 jam) aktif — bisa kirim email follow-up berikutnya dalam{' '}
+                    <strong>{cooldownRemainingText}</strong>.
+                  </span>
+                </div>
+              )}
+
+              {followUpHistory.length > 0 && (
+                <details className="text-[11px] text-[#44505C]">
+                  <summary className="cursor-pointer font-semibold text-[#5C7489] hover:underline">
+                    Lihat riwayat follow-up ({followUpHistory.length})
+                  </summary>
+                  <div className="mt-1.5 space-y-1 pl-2 border-l-2 border-[#C5D5E2]">
+                    {followUpHistory.map((h, i) => (
+                      <div key={i} className="text-[10px]">
+                        <span className="font-bold text-[#14191F]">Follow-up #{i + 1}</span> —{' '}
+                        {h.label} (
+                        {new Date(h.sentAt).toLocaleString('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                        )
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <label className="block font-bold text-[#44505C] uppercase tracking-wider text-[10px]">
               Pilih Jenis Follow-up
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {FOLLOWUP_OPTIONS.map((opt) => {
+              {visibleOptions.map((opt) => {
                 const disabled =
                   opt.id === 'DESIGN_APPROVAL_REMINDER' && !order.production?.designPreviewUrl;
                 return (
@@ -276,11 +365,19 @@ export function FollowUpModal({ isOpen, order, onClose, onSent }: FollowUpModalP
             </button>
             <button
               type="submit"
-              disabled={sending || !hasValidEmail}
+              disabled={sending || !hasValidEmail || isCooldownActive}
               className="px-5 py-2.5 rounded-xl bg-[#14191F] hover:bg-[#5C7489] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>{sending ? 'Mengirim...' : 'Kirim Email Follow-up'}</span>
+              <span>
+                {sending
+                  ? 'Mengirim...'
+                  : isCooldownActive
+                  ? `Jeda (${cooldownRemainingText})`
+                  : followUpCount > 0
+                  ? `Kirim Follow-up #${followUpCount + 1}`
+                  : 'Kirim Follow-up #1'}
+              </span>
             </button>
           </div>
         </div>

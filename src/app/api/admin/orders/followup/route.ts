@@ -14,6 +14,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.whereisitofc.store';
+const FOLLOWUP_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 jam jeda anti-spam antar follow-up
 
 export async function POST(request: Request) {
   try {
@@ -40,6 +41,44 @@ export async function POST(request: Request) {
     const orderNum = order.orderNumber || order.id;
     const toEmail = order.customer?.email || '';
     const customerName = order.customer?.fullName || 'Pelanggan WhereIsIt';
+
+    // Guard 1: Reject PAYMENT_REMINDER if order is already paid or cancelled
+    const rawPay = String(order.paymentStatus || '').trim();
+    const isPaid =
+      rawPay === 'Lunas' ||
+      rawPay === 'PAID' ||
+      rawPay === 'VERIFIED' ||
+      Boolean(order.paymentVerified);
+    if (type === 'PAYMENT_REMINDER' && (isPaid || order.status === 'Batal')) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: isPaid
+            ? 'Pesanan ini sudah Lunas, tidak perlu kirim follow-up pembayaran.'
+            : 'Pesanan ini sudah Dibatalkan.',
+        },
+        { status: 400 }
+      );
+    }
+
+    // Guard 2: Anti-spam cooldown (6 hours between follow-ups per order)
+    const lastSentIso = order.production?.lastFollowUpAt;
+    if (lastSentIso) {
+      const elapsedMs = Date.now() - new Date(lastSentIso).getTime();
+      if (elapsedMs >= 0 && elapsedMs < FOLLOWUP_COOLDOWN_MS) {
+        const remainingMin = Math.ceil((FOLLOWUP_COOLDOWN_MS - elapsedMs) / 60000);
+        const remH = Math.floor(remainingMin / 60);
+        const remM = remainingMin % 60;
+        const waitLabel = remH > 0 ? `${remH} jam ${remM} menit` : `${remM} menit`;
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Jeda anti-spam aktif: pesanan ini baru saja di-follow-up. Bisa kirim lagi dalam ${waitLabel}.`,
+          },
+          { status: 429 }
+        );
+      }
+    }
 
     let emailRes: { success: boolean; error?: string } = { success: false, error: 'Tipe follow-up tidak valid' };
     let logLabel = 'Follow-up';
@@ -146,14 +185,25 @@ export async function POST(request: Request) {
       );
     }
 
-    // Record follow-up timestamp in adminNotes without changing status or sending duplicate email
+    // Record follow-up count, cooldown timestamp, and history without changing status or sending duplicate email
+    const nowIso = new Date().toISOString();
+    const prevCount = Number(order.production?.followUpCount || 0);
+    const nextCount = prevCount + 1;
+    const prevHistory = Array.isArray(order.production?.followUpHistory)
+      ? order.production.followUpHistory
+      : [];
+    const nextHistory = [
+      ...prevHistory,
+      { type, label: logLabel, sentAt: nowIso, to: toEmail },
+    ];
+
     const stamp = new Date().toLocaleString('id-ID', {
       day: 'numeric',
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
     });
-    const noteLine = `[${logLabel} ${stamp}] Terkirim ke ${toEmail}`;
+    const noteLine = `[Follow-up #${nextCount} — ${logLabel} ${stamp}] Terkirim ke ${toEmail}`;
     const existingNotes = order.production?.adminNotes || '';
     const nextNotes = existingNotes ? `${existingNotes}\n${noteLine}` : noteLine;
 
@@ -163,6 +213,10 @@ export async function POST(request: Request) {
       {
         production: {
           ...(order.production || {}),
+          followUpCount: nextCount,
+          lastFollowUpAt: nowIso,
+          lastFollowUpType: type,
+          followUpHistory: nextHistory,
           adminNotes: nextNotes,
           internalAdminNotes: nextNotes,
         },
@@ -173,7 +227,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `${logLabel} berhasil dikirim ke ${toEmail}!`,
+      message: `Follow-up #${nextCount} (${logLabel}) berhasil dikirim ke ${toEmail}!`,
+      followUpCount: nextCount,
+      lastFollowUpAt: nowIso,
     });
   } catch (err: any) {
     return NextResponse.json(

@@ -508,6 +508,16 @@ export interface StravaPreOrder {
     customerConfirmedDeliveryAt?: string;
     customerReviewedAt?: string;
     customerReviewId?: string;
+    // Follow-up Tracking & Anti-Spam Cooldown
+    followUpCount?: number;
+    lastFollowUpAt?: string;
+    lastFollowUpType?: string;
+    followUpHistory?: {
+      type: string;
+      label: string;
+      sentAt: string;
+      to?: string;
+    }[];
   };
   isExample?: boolean;
   createdAt: string;
