@@ -925,6 +925,15 @@ export default function OrdersPage() {
     };
   }, [orders]);
 
+  const getEditReqCount = (o: StravaPreOrder) => {
+    const stored = Number(o.production?.editRequestCount || 0);
+    const lines = `${o.production?.adminNotes || ''}\n${o.production?.internalAdminNotes || ''}`
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => /^\[Request Edit/i.test(l));
+    return Math.max(stored, new Set(lines).size);
+  };
+
   // Filtered regular store orders
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -1689,12 +1698,12 @@ export default function OrdersPage() {
                               Resi: {orderResi}
                             </span>
                           )}
-                          {Number(o.production?.editRequestCount || 0) > 0 && (
+                          {getEditReqCount(o) > 0 && (
                             <span
-                              className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-bold"
+                              className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-950 text-[10px] font-bold"
                               title={o.production?.lastEditRequestTitle || 'Request Edit Data terkirim'}
                             >
-                              ✉ Req Edit ({o.production?.editRequestCount}x)
+                              ✉ Req Edit ({getEditReqCount(o)}x)
                             </span>
                           )}
                         </div>
@@ -1999,12 +2008,12 @@ export default function OrdersPage() {
                                     <ExternalLink className="w-2.5 h-2.5" />
                                   </a>
                                 )}
-                                {Number(o.production?.editRequestCount || 0) > 0 && (
+                                {getEditReqCount(o) > 0 && (
                                   <span
-                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-300"
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-950 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300"
                                     title={o.production?.lastEditRequestTitle || 'Request Edit Data terkirim'}
                                   >
-                                    ✉ Req Edit ({o.production?.editRequestCount}x)
+                                    ✉ Req Edit ({getEditReqCount(o)}x)
                                   </span>
                                 )}
                               </div>
@@ -2692,8 +2701,8 @@ export default function OrdersPage() {
                         >
                           <AlertTriangle className="w-3 h-3" />
                           <span>
-                            {Number(selectedStravaOrder.production?.editRequestCount || 0) > 0
-                              ? `Request Edit Data (${selectedStravaOrder.production?.editRequestCount}x)`
+                            {getEditReqCount(selectedStravaOrder) > 0
+                              ? `Request Edit Data (${getEditReqCount(selectedStravaOrder)}x)`
                               : 'Request Edit Data'}
                           </span>
                         </button>

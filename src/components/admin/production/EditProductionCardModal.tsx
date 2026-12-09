@@ -152,6 +152,15 @@ export function EditProductionCardModal({
 
   const approvalStatus = order.production?.designApprovalStatus || 'NONE';
   const revisionHistory = order.production?.designRevisionHistory || [];
+  const editReqCount = Math.max(
+    Number(order.production?.editRequestCount || 0),
+    new Set(
+      `${order.production?.adminNotes || ''}\n${order.production?.internalAdminNotes || ''}`
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^\[Request Edit/i.test(l))
+    ).size
+  );
 
   const handleSendDesignPreview = async () => {
     if (!designPreviewUrl.trim()) {
@@ -288,9 +297,7 @@ export function EditProductionCardModal({
             >
               <AlertCircle className="w-3.5 h-3.5" />
               <span>
-                {Number(order.production?.editRequestCount || 0) > 0
-                  ? `Request Edit (${order.production?.editRequestCount}x)`
-                  : 'Request Edit Data'}
+                {editReqCount > 0 ? `Request Edit (${editReqCount}x)` : 'Request Edit Data'}
               </span>
             </button>
             <a

@@ -203,6 +203,17 @@ function isOrderInfoIncomplete(order: StravaPreOrder): boolean {
   );
 }
 
+function getEditRequestCount(order: StravaPreOrder): number {
+  const stored = Number(order.production?.editRequestCount || 0);
+  const notes = `${order.production?.adminNotes || ''}\n${order.production?.internalAdminNotes || ''}`;
+  const noteLines = notes
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => /^\[Request Edit/i.test(l));
+  const uniqueNoteCount = new Set(noteLines).size;
+  return Math.max(stored, uniqueNoteCount);
+}
+
 export default function ProductionPage() {
   const { showSuccess, showError } = useToast();
 
@@ -783,16 +794,16 @@ export default function ProductionPage() {
                               </div>
                             )}
 
-                            {Number(order.production?.editRequestCount || 0) > 0 && (
+                            {getEditRequestCount(order) > 0 && (
                               <div
-                                className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-bold ml-1"
+                                className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-950 text-[10px] font-bold ml-1"
                                 title={
                                   order.production?.lastEditRequestTitle
                                     ? `Request Edit terakhir: ${order.production.lastEditRequestTitle}`
                                     : 'Email Request Edit Data sudah dikirim'
                                 }
                               >
-                                <span>✉ Req Edit ({order.production?.editRequestCount}x)</span>
+                                <span>✉ Req Edit ({getEditRequestCount(order)}x)</span>
                               </div>
                             )}
 

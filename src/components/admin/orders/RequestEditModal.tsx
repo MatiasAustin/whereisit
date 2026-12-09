@@ -97,9 +97,26 @@ export function RequestEditModal({ isOpen, order, onClose, onSent }: RequestEdit
 
   const activePreset =
     EDIT_CASE_PRESETS.find((c) => c.id === selectedId) || EDIT_CASE_PRESETS[0];
-  const editRequestCount = Number(order.production?.editRequestCount || 0);
+  const parsedLegacyEditLines = Array.from(
+    new Set(
+      `${order.production?.adminNotes || ''}\n${order.production?.internalAdminNotes || ''}`
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => /^\[Request Edit/i.test(l))
+    )
+  ).map((line) => ({
+    title: line.replace(/^\[Request Edit[^\]]*\]\s*/i, '').trim() || line,
+    note: undefined as string | undefined,
+    sentAt: '',
+    via: 'Riwayat Sebelumnya',
+  }));
+  const storedHistory = order.production?.editRequestHistory || [];
+  const editRequestHistory = storedHistory.length > 0 ? storedHistory : parsedLegacyEditLines;
+  const editRequestCount = Math.max(
+    Number(order.production?.editRequestCount || 0),
+    editRequestHistory.length
+  );
   const lastEditRequestAt = order.production?.lastEditRequestAt || '';
-  const editRequestHistory = order.production?.editRequestHistory || [];
   const finalTitle =
     selectedId === 'custom' && customTitle.trim() ? customTitle.trim() : activePreset.caseTitle;
 
@@ -204,12 +221,14 @@ export function RequestEditModal({ isOpen, order, onClose, onSent }: RequestEdit
                           <span>#{i + 1} {h.via ? `(${h.via})` : ''}</span>
                         </span>
                         <span className="font-mono">
-                          {new Date(h.sentAt).toLocaleString('id-ID', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                          {h.sentAt
+                            ? new Date(h.sentAt).toLocaleString('id-ID', {
+                                day: 'numeric',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : ''}
                         </span>
                       </div>
                       <p className="font-semibold text-[#14191F] mt-0.5">{h.title}</p>
