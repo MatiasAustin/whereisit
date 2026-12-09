@@ -61,6 +61,7 @@ export default function MayarCheckoutModal({
   const [txForm, setTxForm] = useState<TransactionFormConfig>(DEFAULT_STRAVA_TRANSACTION_FORM);
   const [txAnswers, setTxAnswers] = useState<Record<string, string>>({});
   const [eventLogoUrl, setEventLogoUrl] = useState<string>('');
+  const [customRequestNote, setCustomRequestNote] = useState<string>('');
   const [selectedShipping, setSelectedShipping] = useState<SelectedShippingRate | null>(null);
   const [structuredAddress, setStructuredAddress] = useState<StructuredAddress | null>(null);
   const [appliedVoucher, setAppliedVoucher] = useState<AppliedVoucher | null>(null);
@@ -258,6 +259,7 @@ export default function MayarCheckoutModal({
             ? `${selectedShipping.courierName} ${selectedShipping.serviceName}`.trim()
             : undefined,
           eventLogoUrl: eventLogoUrl.trim() || undefined,
+          customRequestNote: customRequestNote.trim() || undefined,
           voucherCode: appliedVoucher?.code || undefined,
           existingOrderId: createdOrder?.orderId,
           gateway: activeGateway,
@@ -631,6 +633,24 @@ export default function MayarCheckoutModal({
                     label=""
                     helperText="Format PNG (transparan disarankan), JPG, WebP, atau SVG — maks. 10MB"
                     disableCrop
+                  />
+                </div>
+
+                {/* Optional Customer Custom Request / Notes */}
+                <div className="pt-2 border-t border-[#ECE6DC] space-y-1.5">
+                  <label
+                    htmlFor="tx-custom-request"
+                    className="block text-xs font-bold text-[#14191F]"
+                  >
+                    Catatan / Custom Request <span className="text-[#7A8B99] font-normal">(Opsional)</span>
+                  </label>
+                  <textarea
+                    id="tx-custom-request"
+                    rows={2}
+                    value={customRequestNote}
+                    onChange={(e) => setCustomRequestNote(e.target.value)}
+                    placeholder="Contoh: Tambah tanggal race, request posisi logo, warna ring, atau catatan khusus untuk tim desain..."
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#5C7489]"
                   />
                 </div>
               </div>

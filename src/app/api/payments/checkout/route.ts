@@ -402,6 +402,33 @@ export async function POST(request: Request) {
         }
       : undefined;
 
+    const rawCustomRequest = String(body.customRequestNote || '').trim();
+    const initialProduction: StravaPreOrder['production'] = {
+      ...(existingOrder?.production || {}),
+      ...(body.shippingCourier || shippingCarrier
+        ? {
+            courier: String(body.shippingCourier || shippingCarrier).trim(),
+            courierName: String(body.shippingCourier || shippingCarrier).trim(),
+          }
+        : {}),
+      ...(rawCustomRequest
+        ? {
+            customRequests: [
+              {
+                id: `req-${Date.now()}-checkout`,
+                text: rawCustomRequest,
+                source: 'CUSTOMER' as const,
+                author: customer.fullName.trim() || 'Customer',
+                createdAt: new Date().toISOString(),
+              },
+              ...(Array.isArray(existingOrder?.production?.customRequests)
+                ? existingOrder.production.customRequests
+                : []),
+            ],
+          }
+        : {}),
+    };
+
     const newOrder: StravaPreOrder = {
       id: orderId,
       orderNumber: orderId,
@@ -415,7 +442,9 @@ export async function POST(request: Request) {
         address: customer.address.trim(),
         city: customer.city?.trim() || validRegion,
         postalCode: customer.postalCode?.trim() || '',
-        notes: combinedNotes,
+        notes: rawCustomRequest
+          ? `${combinedNotes}${combinedNotes ? '\n' : ''}Catatan / Custom Request: ${rawCustomRequest}`
+          : combinedNotes,
       },
       price,
       subtotal: price,
@@ -429,15 +458,7 @@ export async function POST(request: Request) {
           : 'Menunggu Pembayaran',
       paymentMethod: `${gwMeta.name} (QRIS, VA, E-Wallet, Kartu)`,
       ...(parsedStravaData ? { stravaData: parsedStravaData } : {}),
-      ...(body.shippingCourier || shippingCarrier
-        ? {
-            production: {
-              ...(existingOrder?.production || {}),
-              courier: String(body.shippingCourier || shippingCarrier).trim(),
-              courierName: String(body.shippingCourier || shippingCarrier).trim(),
-            },
-          }
-        : {}),
+      ...(Object.keys(initialProduction).length > 0 ? { production: initialProduction } : {}),
       createdAt: existingOrder?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
