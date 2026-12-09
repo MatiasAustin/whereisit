@@ -5,9 +5,9 @@ import { StoreSettings } from '@/types';
 import { Megaphone, Save, Eye, EyeOff, Trash2, Info, CreditCard } from 'lucide-react';
 import { useToast } from '@/lib/toastContext';
 
-const DEFAULT_CHECKOUT_TITLE = 'Info Pembayaran Sementara (Mayar)';
+const DEFAULT_CHECKOUT_TITLE = 'Info Pembayaran (Mayar)';
 const DEFAULT_CHECKOUT_TEXT =
-  'Saat ini pembayaran diproses sementara melalui akun Mayar "Kalana Space & Roastery" (satu grup & kepemilikan resmi dengan WhereIsIt) karena akun Mayar WhereIsIt sedang dalam proses verifikasi dan pembaruan nama brand. Transaksi Anda 100% aman dan tercatat resmi di sistem WhereIsIt.';
+  'Pembayaran diproses melalui Mayar "WhereIsIt Studio". Transaksi Anda 100% aman dan tercatat resmi di sistem WhereIsIt.';
 
 export default function AnnouncementsPage() {
   const [settings, setSettings] = useState<StoreSettings | null>(null);
