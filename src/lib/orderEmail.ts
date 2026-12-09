@@ -324,7 +324,8 @@ export async function sendOrderConfirmationEmail(
         return { success: false, error: errMsg };
       }
       const okJson = await res.json().catch(() => ({}));
-      await recordEmailLog({ type: logType, to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
+      const loggedTo = adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail;
+      await recordEmailLog({ type: logType, to: loggedTo, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
     }
 
@@ -474,7 +475,8 @@ export async function sendOrderStatusUpdateEmail(
         return { success: false, error: errMsg };
       }
       const okJson = await res.json().catch(() => ({}));
-      await recordEmailLog({ type: 'STATUS_UPDATE', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
+      const loggedTo = adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail;
+      await recordEmailLog({ type: 'STATUS_UPDATE', to: loggedTo, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
     }
 
@@ -823,7 +825,8 @@ export async function sendOrderEditRequestEmail(
         return { success: false, error: errMsg };
       }
       const okJson = await res.json().catch(() => ({}));
-      await recordEmailLog({ type: 'EDIT_REQUEST', to: toEmail, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
+      const loggedTo = adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail;
+      await recordEmailLog({ type: 'EDIT_REQUEST', to: loggedTo, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
     }
 
@@ -998,7 +1001,7 @@ export async function sendDesignPreviewEmail(
       } catch {}
       await recordEmailLog({
         type: 'DESIGN_APPROVAL',
-        to: toEmail,
+        to: adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail,
         subject,
         orderNumber: payload.orderNumber,
         provider: 'brevo',
@@ -1376,7 +1379,7 @@ export async function sendFeatureUpdateEmail(
       } catch {}
       await recordEmailLog({
         type: 'FEATURE_UPDATE',
-        to: toEmail,
+        to: adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail,
         subject,
         orderNumber: payload.orderNumber,
         provider: 'brevo',

@@ -623,15 +623,14 @@ export async function parseAndVerifyWebhook(
     if (
       expectedToken &&
       expectedToken !== 'your_mayar_webhook_token_here' &&
-      providedToken &&
-      providedToken !== expectedToken
+      (!providedToken || providedToken !== expectedToken)
     ) {
       return {
         verified: false,
         provider: 'mayar',
         event: 'unauthorized',
         isPaid: false,
-        error: 'Unauthorized Mayar webhook token',
+        error: 'Unauthorized Mayar webhook token (missing or invalid token)',
       };
     }
 

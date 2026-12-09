@@ -1689,6 +1689,14 @@ export default function OrdersPage() {
                               Resi: {orderResi}
                             </span>
                           )}
+                          {Number(o.production?.editRequestCount || 0) > 0 && (
+                            <span
+                              className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-bold"
+                              title={o.production?.lastEditRequestTitle || 'Request Edit Data terkirim'}
+                            >
+                              ✉ Req Edit ({o.production?.editRequestCount}x)
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#ECE6DC]">
@@ -1990,6 +1998,14 @@ export default function OrdersPage() {
                                     <span>Buka Link Strava</span>
                                     <ExternalLink className="w-2.5 h-2.5" />
                                   </a>
+                                )}
+                                {Number(o.production?.editRequestCount || 0) > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-300"
+                                    title={o.production?.lastEditRequestTitle || 'Request Edit Data terkirim'}
+                                  >
+                                    ✉ Req Edit ({o.production?.editRequestCount}x)
+                                  </span>
                                 )}
                               </div>
                             ) : (
@@ -2675,7 +2691,11 @@ export default function OrdersPage() {
                           className="px-2.5 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold inline-flex items-center gap-1 transition-colors shadow-2xs"
                         >
                           <AlertTriangle className="w-3 h-3" />
-                          <span>Request Edit Data</span>
+                          <span>
+                            {Number(selectedStravaOrder.production?.editRequestCount || 0) > 0
+                              ? `Request Edit Data (${selectedStravaOrder.production?.editRequestCount}x)`
+                              : 'Request Edit Data'}
+                          </span>
                         </button>
                       </div>
                     </div>
