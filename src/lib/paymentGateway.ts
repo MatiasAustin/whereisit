@@ -638,6 +638,19 @@ export async function parseAndVerifyWebhook(
     const event = String(payload?.event || payload?.type || 'payment.received');
     const data = payload?.data || payload || {};
 
+    // Payment reminders are not payments. Acknowledge and ignore them so Mayar
+    // stops marking these deliveries FAILED (they used to fall through to order
+    // matching and 400 because no order can ever match a reminder).
+    if (event.toLowerCase().includes('reminder')) {
+      return {
+        verified: true,
+        ignored: true,
+        provider: 'mayar',
+        event,
+        isPaid: false,
+      };
+    }
+
     if (
       event !== 'payment.received' &&
       !event.toLowerCase().includes('payment') &&
