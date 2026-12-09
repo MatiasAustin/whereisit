@@ -1585,8 +1585,180 @@ export default function OrdersPage() {
               </div>
             </div>
 
-            {/* TASK 3: TABLE WITH 19 COLUMNS (INCLUDING EKSPEDISI) */}
-            <div className="overflow-x-auto">
+            {/* MOBILE CARD VIEW (< md) — Super readable on phones */}
+            <div className="md:hidden divide-y divide-[#ECE6DC]">
+              {loadingStrava ? (
+                <div className="p-6 text-center text-xs text-[#7A8B99]">
+                  Memuat data pesanan Strava...
+                </div>
+              ) : filteredStravaOrders.length === 0 ? (
+                <div className="p-6 text-center text-xs text-[#7A8B99]">
+                  Tidak ada pesanan Strava yang cocok dengan filter saat ini.
+                </div>
+              ) : (
+                filteredStravaOrders.map((o) => {
+                  const parsedFormNotes = parseCustomerFormNotes(o.customer?.notes);
+                  const resolvedStravaUrl = o.stravaData?.stravaUrl || parsedFormNotes.stravaUrl;
+                  const hasData = Boolean(resolvedStravaUrl || parsedFormNotes.entries.length > 0);
+                  const orderQty = o.qty ?? o.paymentDetails?.qty ?? 1;
+                  const orderUnitPrice = Number(o.unitPrice ?? o.price ?? 0);
+                  const orderShipping = Number(o.shippingFee ?? 0);
+                  const orderTotal = Number(o.total ?? orderUnitPrice + orderShipping);
+                  const rawPay = String(
+                    o.paymentStatus || (o.paymentVerified ? 'Lunas' : 'Belum Bayar')
+                  ).trim();
+                  const isCancelledRow = o.status === 'Batal' || rawPay === 'Batal';
+                  const isLunasRow =
+                    !isCancelledRow &&
+                    (rawPay === 'Lunas' ||
+                      rawPay === 'PAID' ||
+                      rawPay === 'VERIFIED' ||
+                      (Boolean(o.paymentVerified) && rawPay !== 'DP'));
+                  const isDpRow = !isCancelledRow && !isLunasRow && rawPay === 'DP';
+                  const orderPayStatus = isCancelledRow
+                    ? 'Batal'
+                    : isLunasRow
+                    ? 'Lunas'
+                    : isDpRow
+                    ? 'DP'
+                    : 'Belum Bayar';
+                  const orderChannel = o.channel || o.paymentDetails?.channel || 'Direct TF';
+                  const orderCourier =
+                    o.shippingCourier || o.production?.courierName || o.production?.courier || '';
+                  const orderResi =
+                    o.trackingNumber || o.production?.trackingNumber || o.production?.resiNumber || '';
+
+                  return (
+                    <div key={`mob-${o.id}`} className="p-4 space-y-3 bg-white">
+                      {/* Top Row: Order ID, Date, Payment Badge */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-black text-[#14191F]">
+                              #{o.id}
+                            </span>
+                            <span className="text-[11px] text-[#7A8B99]">
+                              {new Date(o.createdAt).toLocaleDateString('id-ID')}
+                            </span>
+                          </div>
+                          <p className="text-sm font-bold text-[#14191F] mt-0.5">
+                            {o.customer.fullName}
+                          </p>
+                          <p className="text-[11px] font-mono text-[#5C7489]">{o.customer.phone}</p>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${
+                            orderPayStatus === 'Lunas'
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                              : orderPayStatus === 'DP'
+                              ? 'bg-blue-100 text-blue-800 border border-blue-200'
+                              : orderPayStatus === 'Batal'
+                              ? 'bg-red-100 text-red-800 border border-red-200'
+                              : 'bg-amber-100 text-amber-800 border border-amber-200'
+                          }`}
+                        >
+                          {orderPayStatus}
+                        </span>
+                      </div>
+
+                      {/* Middle Info Grid: Variant, Price, Ekspedisi, Strava */}
+                      <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-[#ECE6DC] space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#14191F]">
+                            {o.variationName} <span className="text-[#7A8B99]">×{orderQty}</span>
+                          </span>
+                          <span className="font-mono font-black text-[#14191F]">
+                            {formatRupiah(orderTotal)}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#DDD5C7] text-[#5C7489] font-semibold">
+                            {orderChannel}
+                          </span>
+                          {orderCourier && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EDF3F7] border border-[#C5D5E2] text-[#3E5161] font-bold">
+                              <Truck className="w-3 h-3" />
+                              <span>{orderCourier}</span>
+                            </span>
+                          )}
+                          {orderResi && (
+                            <span className="font-mono text-[10px] text-[#44505C] bg-white px-2 py-0.5 rounded border border-[#ECE6DC]">
+                              Resi: {orderResi}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#ECE6DC]">
+                          {hasData ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold text-[11px] truncate">
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">
+                                {o.stravaData?.keychainName ||
+                                  parsedFormNotes.keychainName ||
+                                  o.stravaData?.eventName ||
+                                  'Data Masuk'}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-amber-700 font-semibold text-[11px]">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                              <span>Data Belum Lengkap</span>
+                            </span>
+                          )}
+                          {resolvedStravaUrl && (
+                            <a
+                              href={resolvedStravaUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#5C7489] hover:underline shrink-0"
+                            >
+                              <span>Strava</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Bottom Row: Status Dropdown + Actions */}
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={o.status}
+                          onChange={(e) =>
+                            handleUpdateStravaStatus(o.id, e.target.value as StravaOrderStatus)
+                          }
+                          className="flex-1 min-w-0 px-2.5 py-2 rounded-xl text-xs font-semibold bg-[#FAF8F5] border border-[#DDD5C7] text-[#14191F]"
+                        >
+                          {STRAVA_STATUS_LIST.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => openStravaDetail(o)}
+                          className="px-3.5 py-2 rounded-xl bg-[#14191F] text-white text-xs font-bold shrink-0"
+                        >
+                          Detail
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStravaOrder(o.id, o.orderNumber)}
+                          className="p-2 rounded-xl bg-white border border-[#DDD5C7] text-red-500 shrink-0"
+                          title={`Hapus pesanan #${o.id}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* DESKTOP TABLE VIEW (>= md) WITH 19 COLUMNS (INCLUDING EKSPEDISI) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs min-w-[1520px]">
                 <thead className="bg-[#FAF8F5] text-[#7A8B99] font-bold uppercase tracking-wider text-[10px] border-b border-[#ECE6DC]">
                   <tr>
