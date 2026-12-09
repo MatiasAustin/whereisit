@@ -117,6 +117,20 @@ function mergeUniqueEmails(listA: string[], extra?: string[], excludeEmail?: str
   return Array.from(new Set(combined));
 }
 
+function htmlToPlainText(html: string): string {
+  return String(html || '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|li|h1|h2|h3)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&rarr;/g, '->')
+    .replace(/&ldquo;|&rdquo;/g, '"')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export interface OrderEmailPayload {
   toEmail: string;
   customerName: string;
@@ -311,10 +325,12 @@ export async function sendOrderConfirmationEmail(
         },
         body: JSON.stringify({
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
           ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
+          textContent: htmlToPlainText(html),
         }),
       });
       if (!res.ok) {
@@ -463,10 +479,12 @@ export async function sendOrderStatusUpdateEmail(
         },
         body: JSON.stringify({
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
           ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
+          textContent: htmlToPlainText(html),
         }),
       });
       if (!res.ok) {
@@ -812,10 +830,12 @@ export async function sendOrderEditRequestEmail(
         },
         body: JSON.stringify({
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
           ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
+          textContent: htmlToPlainText(html),
         }),
       });
       if (!res.ok) {
@@ -975,10 +995,12 @@ export async function sendDesignPreviewEmail(
         },
         body: JSON.stringify({
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
           ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
+          textContent: htmlToPlainText(html),
         }),
       });
       const resText = await res.text();
@@ -1353,10 +1375,12 @@ export async function sendFeatureUpdateEmail(
         },
         body: JSON.stringify({
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+          replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
           ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
+          textContent: htmlToPlainText(html),
         }),
       });
       const resText = await res.text();

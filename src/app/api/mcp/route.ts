@@ -967,7 +967,7 @@ export async function POST(request: Request) {
             designerNote: designerNote || undefined,
             isRevisionUpdate,
             ccEmails: extraCc,
-            forceAdminCopy: true,
+            forceAdminCopy: false,
           });
           if (emailResult.success) {
             await updateStravaOrderStatus(
@@ -1042,7 +1042,7 @@ export async function POST(request: Request) {
           caseInstruction: preset.instruction,
           customNote,
           ccEmails: extraCc,
-          forceAdminCopy: true,
+          forceAdminCopy: false,
         });
 
         if (!emailRes.success) {
@@ -1187,7 +1187,7 @@ export async function POST(request: Request) {
             paymentStatus: 'PENDING',
             paymentUrl: order.paymentDetails?.paymentUrl,
             ccEmails: extraCc,
-            forceAdminCopy: true,
+            forceAdminCopy: false,
           });
           if (r.success) await recordFollowUpMeta('Follow-up Pembayaran');
           return jsonRpcResult(id, {
@@ -1221,7 +1221,7 @@ export async function POST(request: Request) {
               order.production.designPreviewNote ||
               'Pengingat ramah: preview desain keychain kamu masih menunggu approval agar segera masuk tahap cetak 3D!',
             ccEmails: extraCc,
-            forceAdminCopy: true,
+            forceAdminCopy: false,
           });
           if (r.success) await recordFollowUpMeta('Follow-up Approval Desain');
           return jsonRpcResult(id, {
@@ -1254,7 +1254,7 @@ export async function POST(request: Request) {
             ctaUrl: reviseUrl,
             secondaryUrl: `${SITE_URL}/account`,
             ccEmails: extraCc,
-            forceAdminCopy: true,
+            forceAdminCopy: false,
           });
           if (r.success) await recordFollowUpMeta('Undangan Upload Logo Event');
           return jsonRpcResult(id, {
@@ -1288,7 +1288,7 @@ export async function POST(request: Request) {
           ctaLabel: 'Buka Dashboard Pesanan Saya',
           ctaUrl: `${SITE_URL}/account`,
           ccEmails: extraCc,
-          forceAdminCopy: true,
+          forceAdminCopy: false,
         });
         if (r.success) await recordFollowUpMeta(customSubject || 'Follow-up Custom');
         await pushCustomerNotification({
@@ -1398,7 +1398,7 @@ export async function POST(request: Request) {
               ctaLabel,
               ctaUrl: ctaMode === 'REVISE_LOGO' ? reviseUrl : `${SITE_URL}/account`,
               secondaryUrl: ctaMode === 'REVISE_LOGO' ? `${SITE_URL}/account` : undefined,
-              forceAdminCopy: true,
+              forceAdminCopy: false,
             },
             { ...cfg, enabled: true }
           );
