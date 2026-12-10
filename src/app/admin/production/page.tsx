@@ -828,6 +828,39 @@ export default function ProductionPage() {
                               </div>
                             )}
 
+                            {Number(order.production?.followUpCount || 0) > 0 && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-800 text-[10px] font-bold ml-1">
+                                <span>🔔 Follow-up ({order.production?.followUpCount}x)</span>
+                              </div>
+                            )}
+
+                            {(() => {
+                              const lastTouch = Math.max(
+                                order.production?.designEmailSentAt
+                                  ? new Date(order.production.designEmailSentAt).getTime()
+                                  : 0,
+                                order.production?.lastFollowUpAt
+                                  ? new Date(order.production.lastFollowUpAt).getTime()
+                                  : 0,
+                                order.production?.lastEditRequestAt
+                                  ? new Date(order.production.lastEditRequestAt).getTime()
+                                  : 0
+                              );
+                              const hrs = lastTouch > 0 ? Math.floor((Date.now() - lastTouch) / 3600000) : 0;
+                              const waitingCustomer =
+                                order.production?.designApprovalStatus === 'PENDING_APPROVAL' ||
+                                order.status === 'Dibayar — Data Belum Lengkap';
+                              if (!waitingCustomer || hrs < 24) return null;
+                              return (
+                                <div
+                                  className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-800 text-[10px] font-bold ml-1"
+                                  title={`Sudah ${hrs} jam menunggu respon customer — klik card untuk Follow-up Ulang`}
+                                >
+                                  <span>⏰ Follow-up ({hrs}j)</span>
+                                </div>
+                              );
+                            })()}
+
                             {customReqs.length > 0 && (
                               <div className="mt-1.5 p-2 rounded-lg bg-purple-50 border border-purple-200 text-purple-950 text-[10px] space-y-0.5">
                                 <div className="flex items-center justify-between gap-1 font-bold text-purple-800">
@@ -855,7 +888,7 @@ export default function ProductionPage() {
                                 </span>
                                 {order.production?.designEmailSentAt ? (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                                    ✓ Email Terkirim
+                                    ✓ Email Terkirim ({Math.max(1, Number(order.production?.designEmailSentCount || 1))}x)
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">

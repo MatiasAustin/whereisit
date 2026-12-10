@@ -20,6 +20,7 @@ import {
   Trash2,
   History,
   Sparkles,
+  Bell,
 } from 'lucide-react';
 import { StravaPreOrder, ProductionBatch, StravaOrderStatus } from '@/types';
 import ImageUploadWithCompress from '@/components/ui/ImageUploadWithCompress';
@@ -83,7 +84,12 @@ export function EditProductionCardModal({
   const [batchName, setBatchName] = useState(order.production?.batchName || batches[0]?.name || 'Batch 3 — Reguler');
   const [scheduledDate, setScheduledDate] = useState(order.production?.scheduledDate || new Date().toISOString().split('T')[0]);
   const [assignedMachine, setAssignedMachine] = useState(order.production?.assignedMachine || 'Bambu Lab X1C');
-  const [notes, setNotes] = useState(order.production?.internalAdminNotes || '');
+  const cleanInitialNotes = (order.production?.internalAdminNotes || '')
+    .split(/\r?\n/)
+    .filter((l) => !/^\[Request Edit/i.test(l.trim()))
+    .join('\n')
+    .trim();
+  const [notes, setNotes] = useState(cleanInitialNotes);
   const [status, setStatus] = useState<StravaOrderStatus>(order.status);
   const [resiNumber, setResiNumber] = useState(order.production?.resiNumber || '');
   const [designPreviewUrl, setDesignPreviewUrl] = useState(order.production?.designPreviewUrl || '');
@@ -91,6 +97,11 @@ export function EditProductionCardModal({
   const [commentThread, setCommentThread] = useState(
     order.production?.designCommentThread || []
   );
+  const [followUpHistory, setFollowUpHistory] = useState(
+    order.production?.followUpHistory || []
+  );
+  const [sendingFollowUp, setSendingFollowUp] = useState(false);
+  const [followUpBanner, setFollowUpBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [emailSentAt, setEmailSentAt] = useState(order.production?.designEmailSentAt || '');
   const [emailSentTo, setEmailSentTo] = useState(order.production?.designEmailSentTo || '');
   const [emailSentCount, setEmailSentCount] = useState(Number(order.production?.designEmailSentCount || 0));
@@ -155,15 +166,75 @@ export function EditProductionCardModal({
 
   const approvalStatus = order.production?.designApprovalStatus || 'NONE';
   const revisionHistory = order.production?.designRevisionHistory || [];
+  const legacyEditLines = `${order.production?.adminNotes || ''}\n${order.production?.internalAdminNotes || ''}`
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => /^\[Request Edit/i.test(l));
+  const structuredEditHistory = Array.isArray(order.production?.editRequestHistory)
+    ? order.production.editRequestHistory
+    : [];
+  const mergedEditHistory =
+    structuredEditHistory.length >= legacyEditLines.length
+      ? structuredEditHistory
+      : [
+          ...structuredEditHistory,
+          ...legacyEditLines.slice(structuredEditHistory.length).map((line) => ({
+            title: line.replace(/^\[Request Edit[^\]]*\]\s*/i, '').trim() || line,
+            note: '',
+            sentAt: order.updatedAt || order.createdAt || '',
+            to: order.customer.email || '',
+          })),
+        ];
   const editReqCount = Math.max(
     Number(order.production?.editRequestCount || 0),
-    new Set(
-      `${order.production?.adminNotes || ''}\n${order.production?.internalAdminNotes || ''}`
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter((l) => /^\[Request Edit/i.test(l))
-    ).size
+    mergedEditHistory.length
   );
+
+  // Follow-up reminder calculation (> 24h waiting without customer action)
+  const lastTouchMs = Math.max(
+    emailSentAt ? new Date(emailSentAt).getTime() : 0,
+    order.production?.lastFollowUpAt ? new Date(order.production.lastFollowUpAt).getTime() : 0,
+    order.production?.lastEditRequestAt ? new Date(order.production.lastEditRequestAt).getTime() : 0
+  );
+  const hoursSinceLastTouch = lastTouchMs > 0 ? Math.floor((Date.now() - lastTouchMs) / 3600000) : 0;
+  const needsApprovalFollowUp = approvalStatus === 'PENDING_APPROVAL' && hoursSinceLastTouch >= 24;
+  const needsEditDataFollowUp =
+    status === 'Dibayar — Data Belum Lengkap' && hoursSinceLastTouch >= 24;
+
+  const handleQuickFollowUpApproval = async () => {
+    setSendingFollowUp(true);
+    setFollowUpBanner(null);
+    try {
+      const res = await fetch('/api/admin/orders/followup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: order.id,
+          type: 'DESIGN_APPROVAL_REMINDER',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFollowUpBanner({ type: 'err', text: json.error || 'Gagal kirim follow-up.' });
+      } else {
+        setFollowUpBanner({ type: 'ok', text: json.message || 'Follow-up approval terkirim!' });
+        setFollowUpHistory((prev) => [
+          ...prev,
+          {
+            type: 'DESIGN_APPROVAL_REMINDER',
+            label: 'Follow-up Approval Desain',
+            sentAt: new Date().toISOString(),
+            to: order.customer.email,
+          },
+        ]);
+        onSaved();
+      }
+    } catch {
+      setFollowUpBanner({ type: 'err', text: 'Gagal terhubung ke server.' });
+    } finally {
+      setSendingFollowUp(false);
+    }
+  };
 
   const handleSendDesignPreview = async () => {
     if (!designPreviewUrl.trim()) {
@@ -607,6 +678,56 @@ export function EditProductionCardModal({
               </div>
             )}
 
+            {(needsApprovalFollowUp || needsEditDataFollowUp) && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="text-[11px] text-rose-900 space-y-0.5">
+                  <p className="font-black flex items-center gap-1.5">
+                    <Bell className="w-3.5 h-3.5 text-rose-600" />
+                    <span>
+                      Pengingat Follow-up Ulang ({hoursSinceLastTouch} jam tanpa respon)
+                    </span>
+                  </p>
+                  <p className="text-rose-700">
+                    {needsApprovalFollowUp
+                      ? 'Preview desain sudah dikirim, tapi customer belum klik Setujui / Minta Revisi.'
+                      : 'Request Edit Data sudah dikirim, tapi customer belum melengkapi datanya.'}
+                  </p>
+                </div>
+                {needsApprovalFollowUp ? (
+                  <button
+                    type="button"
+                    onClick={handleQuickFollowUpApproval}
+                    disabled={sendingFollowUp}
+                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shrink-0 inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Send className="w-3 h-3" />
+                    <span>{sendingFollowUp ? 'Mengirim...' : 'Follow-up Approval'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowRequestEditModal(true)}
+                    className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shrink-0 inline-flex items-center gap-1.5"
+                  >
+                    <Send className="w-3 h-3" />
+                    <span>Follow-up Ulang Data</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {followUpBanner && (
+              <div
+                className={`p-2.5 rounded-xl border text-[11px] font-semibold ${
+                  followUpBanner.type === 'ok'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-red-50 border-red-200 text-red-700'
+                }`}
+              >
+                {followUpBanner.text}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={handleSendDesignPreview}
@@ -937,6 +1058,115 @@ export function EditProductionCardModal({
               </button>
             </div>
           </div>
+
+          {/* Chat-style Riwayat Request Edit & Follow-up */}
+          {(mergedEditHistory.length > 0 || followUpHistory.length > 0) && (
+            <div className="bg-amber-50/40 p-4 rounded-2xl border border-amber-200/80 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Bell className="w-4 h-4 text-amber-600" />
+                  <span className="text-[11px] font-black text-[#14191F] uppercase tracking-wider">
+                    Riwayat Request Edit &amp; Follow-up
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                  {editReqCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                      ✉ Req Edit ({editReqCount}x)
+                    </span>
+                  )}
+                  {followUpHistory.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300">
+                      🔔 Follow-up ({followUpHistory.length}x)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                {[
+                  ...mergedEditHistory.map((h, i) => ({
+                    id: `req-${i}`,
+                    kind: 'EDIT_REQUEST' as const,
+                    badge: `Req Edit #${i + 1}`,
+                    title: h.title,
+                    note: h.note || '',
+                    to: h.to || order.customer.email,
+                    sentAt: h.sentAt,
+                  })),
+                  ...followUpHistory.map((f, i) => ({
+                    id: `fu-${i}`,
+                    kind: 'FOLLOWUP' as const,
+                    badge: `Follow-up #${i + 1}`,
+                    title: f.label || f.type,
+                    note: '',
+                    to: f.to || order.customer.email,
+                    sentAt: f.sentAt,
+                  })),
+                ]
+                  .sort(
+                    (a, b) =>
+                      new Date(a.sentAt || 0).getTime() - new Date(b.sentAt || 0).getTime()
+                  )
+                  .map((item) => {
+                    const isEdit = item.kind === 'EDIT_REQUEST';
+                    return (
+                      <div key={item.id} className="flex items-start gap-2.5">
+                        <div
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5 ${
+                            isEdit
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-indigo-600 text-white'
+                          }`}
+                        >
+                          {isEdit ? '✉' : '🔔'}
+                        </div>
+                        <div
+                          className={`flex-1 min-w-0 rounded-2xl px-3 py-2 text-[11px] border bg-white ${
+                            isEdit ? 'border-amber-200' : 'border-indigo-200'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                                  isEdit
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-indigo-100 text-indigo-800'
+                                }`}
+                              >
+                                {item.badge}
+                              </span>
+                              {item.to && (
+                                <span className="text-[10px] text-[#7A8B99] truncate">
+                                  → {item.to}
+                                </span>
+                              )}
+                            </div>
+                            {item.sentAt && (
+                              <span className="font-mono text-[10px] text-[#7A8B99] shrink-0">
+                                {new Date(item.sentAt).toLocaleString('id-ID', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-semibold text-[#14191F] leading-snug">
+                            {item.title}
+                          </p>
+                          {item.note && (
+                            <p className="text-[#556473] mt-0.5 leading-snug">{item.note}</p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="block text-[11px] font-bold text-[#44505C] uppercase tracking-wider mb-1">
