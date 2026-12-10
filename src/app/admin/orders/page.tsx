@@ -943,13 +943,17 @@ export default function OrdersPage() {
         return false;
       }
       if (search.trim()) {
-        const q = search.toLowerCase();
-        return (
-          o.orderNumber.toLowerCase().includes(q) ||
-          o.customer.fullName.toLowerCase().includes(q) ||
-          o.customer.email.toLowerCase().includes(q) ||
-          o.customer.city.toLowerCase().includes(q)
-        );
+        const q = search.trim().replace(/^#/, '').toLowerCase();
+        if (q) {
+          return (
+            o.orderNumber.toLowerCase().includes(q) ||
+            (o.id || '').toLowerCase().includes(q) ||
+            o.customer.fullName.toLowerCase().includes(q) ||
+            o.customer.email.toLowerCase().includes(q) ||
+            (o.customer.phone || '').toLowerCase().includes(q) ||
+            o.customer.city.toLowerCase().includes(q)
+          );
+        }
       }
       return true;
     });
@@ -1019,23 +1023,27 @@ export default function OrdersPage() {
 
       // Search Filter
       if (search.trim()) {
-        const q = search.toLowerCase();
-        const invoice = (o.invoiceNo || o.paymentDetails?.invoiceNo || o.paymentDetails?.invoiceId || '').toLowerCase();
-        const resi = (o.trackingNumber || o.production?.trackingNumber || o.production?.resiNumber || '').toLowerCase();
-        const courier = (o.shippingCourier || o.production?.courierName || o.production?.courier || '').toLowerCase();
-        return (
-          o.id.toLowerCase().includes(q) ||
-          o.customer.fullName.toLowerCase().includes(q) ||
-          o.customer.phone.toLowerCase().includes(q) ||
-          o.customer.email.toLowerCase().includes(q) ||
-          o.customer.address.toLowerCase().includes(q) ||
-          invoice.includes(q) ||
-          resi.includes(q) ||
-          courier.includes(q) ||
-          (o.variationName || '').toLowerCase().includes(q) ||
-          (o.stravaData?.eventName || '').toLowerCase().includes(q) ||
-          (o.stravaData?.engravedText || '').toLowerCase().includes(q)
-        );
+        const q = search.trim().replace(/^#/, '').toLowerCase();
+        if (q) {
+          const invoice = (o.invoiceNo || o.paymentDetails?.invoiceNo || o.paymentDetails?.invoiceId || '').toLowerCase();
+          const resi = (o.trackingNumber || o.production?.trackingNumber || o.production?.resiNumber || '').toLowerCase();
+          const courier = (o.shippingCourier || o.production?.courierName || o.production?.courier || '').toLowerCase();
+          return (
+            o.id.toLowerCase().includes(q) ||
+            (o.orderNumber || '').toLowerCase().includes(q) ||
+            o.customer.fullName.toLowerCase().includes(q) ||
+            o.customer.phone.toLowerCase().includes(q) ||
+            o.customer.email.toLowerCase().includes(q) ||
+            o.customer.address.toLowerCase().includes(q) ||
+            invoice.includes(q) ||
+            resi.includes(q) ||
+            courier.includes(q) ||
+            (o.variationName || '').toLowerCase().includes(q) ||
+            (o.stravaData?.keychainName || '').toLowerCase().includes(q) ||
+            (o.stravaData?.eventName || '').toLowerCase().includes(q) ||
+            (o.stravaData?.engravedText || '').toLowerCase().includes(q)
+          );
+        }
       }
       return true;
     });

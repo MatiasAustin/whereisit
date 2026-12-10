@@ -21,7 +21,8 @@ import {
   MessageCircle, 
   Filter,
   Inbox,
-  AlertCircle
+  AlertCircle,
+  X
 } from 'lucide-react';
 import { StravaPreOrder, ProductionBatch, StravaOrderStatus } from '@/types';
 import { SheetImportModal } from '@/components/admin/production/SheetImportModal';
@@ -329,26 +330,36 @@ export default function ProductionPage() {
 
       // Search query filter
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const name = (order.customer?.fullName || '').toLowerCase();
-        const phone = (order.customer?.phone || '').toLowerCase();
-        const id = (order.id || '').toLowerCase();
-        const orderNum = (order.orderNumber || '').toLowerCase();
-        const invoice = (order.paymentDetails?.invoiceId || '').toLowerCase();
-        const pace = (order.stravaData?.pace || '').toLowerCase();
-        const customReqText = (order.production?.customRequests || [])
-          .map((r) => r.text)
-          .join(' ')
-          .toLowerCase();
-        return (
-          name.includes(q) ||
-          phone.includes(q) ||
-          id.includes(q) ||
-          orderNum.includes(q) ||
-          invoice.includes(q) ||
-          pace.includes(q) ||
-          customReqText.includes(q)
-        );
+        const q = searchQuery.trim().replace(/^#/, '').toLowerCase();
+        if (q) {
+          const name = (order.customer?.fullName || '').toLowerCase();
+          const email = (order.customer?.email || '').toLowerCase();
+          const phone = (order.customer?.phone || '').toLowerCase();
+          const id = (order.id || '').toLowerCase();
+          const orderNum = (order.orderNumber || '').toLowerCase();
+          const invoice = (order.paymentDetails?.invoiceId || '').toLowerCase();
+          const pace = (order.stravaData?.pace || '').toLowerCase();
+          const keychainName = (order.stravaData?.keychainName || '').toLowerCase();
+          const eventName = (order.stravaData?.eventName || '').toLowerCase();
+          const engravedText = (order.stravaData?.engravedText || '').toLowerCase();
+          const customReqText = (order.production?.customRequests || [])
+            .map((r) => r.text)
+            .join(' ')
+            .toLowerCase();
+          return (
+            name.includes(q) ||
+            email.includes(q) ||
+            phone.includes(q) ||
+            id.includes(q) ||
+            orderNum.includes(q) ||
+            invoice.includes(q) ||
+            pace.includes(q) ||
+            keychainName.includes(q) ||
+            eventName.includes(q) ||
+            engravedText.includes(q) ||
+            customReqText.includes(q)
+          );
+        }
       }
 
       return true;
@@ -541,15 +552,25 @@ export default function ProductionPage() {
           </div>
 
           {/* Search Box */}
-          <div className="relative min-w-[240px] max-w-sm">
+          <div className="relative min-w-[260px] max-w-sm">
             <Search className="w-3.5 h-3.5 text-[#7A8B99] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cari nama, WA, invoice, strava, request..."
+              placeholder="Cari nama pemesan, #Order ID, WA, keychain..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
+              className="w-full pl-8 pr-8 py-1.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] text-xs focus:outline-none focus:border-[#5C7489]"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7A8B99] hover:text-[#14191F]"
+                aria-label="Hapus pencarian"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
