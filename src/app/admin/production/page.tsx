@@ -32,7 +32,13 @@ import { EditProductionCardModal } from '@/components/admin/production/EditProdu
 import { QueueSettingsModal } from '@/components/admin/production/QueueSettingsModal';
 import { useToast } from '@/lib/toastContext';
 
-type KanbanStageKey = 'QUEUE' | 'SCHEDULED' | 'PRINTING' | 'QC' | 'COMPLETED';
+type KanbanStageKey =
+  | 'NEW_ORDER'
+  | 'WAITING_APPROVAL'
+  | 'SCHEDULED'
+  | 'PRINTING'
+  | 'QC'
+  | 'COMPLETED';
 
 interface ColumnConfig {
   key: KanbanStageKey;
@@ -47,13 +53,23 @@ interface ColumnConfig {
 
 const COLUMNS: ColumnConfig[] = [
   {
-    key: 'QUEUE',
-    title: 'Antrian & Review',
-    subtitle: 'Data diterima / cek 3D',
+    key: 'NEW_ORDER',
+    title: 'Pesanan Baru / Belum Desain',
+    subtitle: 'Belum dibuatkan / upload preview 2D',
     badgeColor: 'bg-amber-100 text-amber-800',
     borderColor: 'border-amber-200',
+    nextStatus: 'Data Diterima — Menunggu Konfirmasi Desain',
+    nextLabel: 'Siap Review →',
+  },
+  {
+    key: 'WAITING_APPROVAL',
+    title: 'Menunggu Approval',
+    subtitle: 'Preview terkirim, tunggu ACC customer',
+    badgeColor: 'bg-sky-100 text-sky-800',
+    borderColor: 'border-sky-200',
     nextStatus: 'Desain Dikonfirmasi',
     nextLabel: 'Siap Cetak →',
+    prevStatus: 'Proses Desain',
   },
   {
     key: 'SCHEDULED',
@@ -95,10 +111,24 @@ const COLUMNS: ColumnConfig[] = [
   },
 ];
 
+function isOrderNeedsDesign(order: StravaPreOrder): boolean {
+  return (
+    [
+      'Baru',
+      'Dibayar — Data Belum Lengkap',
+      'Proses Desain',
+      'Data Diterima — Menunggu Konfirmasi Desain',
+    ].includes(order.status) && !order.production?.designPreviewUrl
+  );
+}
+
 function getStageForOrder(order: StravaPreOrder): KanbanStageKey {
   const status = order.status;
-  if (['Dibayar — Data Belum Lengkap', 'Proses Desain', 'Data Diterima — Menunggu Konfirmasi Desain'].includes(status)) {
-    return 'QUEUE';
+  if (['Baru', 'Dibayar — Data Belum Lengkap', 'Proses Desain'].includes(status)) {
+    return 'NEW_ORDER';
+  }
+  if (status === 'Data Diterima — Menunggu Konfirmasi Desain') {
+    return order.production?.designPreviewUrl ? 'WAITING_APPROVAL' : 'NEW_ORDER';
   }
   if (status === 'Desain Dikonfirmasi') {
     return 'SCHEDULED';
@@ -114,6 +144,7 @@ function getStageForOrder(order: StravaPreOrder): KanbanStageKey {
 
 type CategoryFilterKey =
   | 'ALL'
+  | 'NEEDS_DESIGN'
   | 'INCOMPLETE'
   | 'DESIGN_SENT'
   | 'NEEDS_REVISION'
@@ -272,6 +303,7 @@ export default function ProductionPage() {
           );
     return {
       ALL: batchOrders.length,
+      NEEDS_DESIGN: batchOrders.filter(isOrderNeedsDesign).length,
       INCOMPLETE: batchOrders.filter(isOrderInfoIncomplete).length,
       DESIGN_SENT: batchOrders.filter(
         (o) => o.production?.designApprovalStatus === 'PENDING_APPROVAL'
@@ -302,6 +334,7 @@ export default function ProductionPage() {
       }
 
       // Category filter
+      if (categoryFilter === 'NEEDS_DESIGN' && !isOrderNeedsDesign(order)) return false;
       if (categoryFilter === 'INCOMPLETE' && !isOrderInfoIncomplete(order)) return false;
       if (
         categoryFilter === 'DESIGN_SENT' &&
@@ -369,7 +402,8 @@ export default function ProductionPage() {
   // Group by Stage
   const groupedOrders = useMemo(() => {
     const map: Record<KanbanStageKey, StravaPreOrder[]> = {
-      QUEUE: [],
+      NEW_ORDER: [],
+      WAITING_APPROVAL: [],
       SCHEDULED: [],
       PRINTING: [],
       QC: [],
@@ -582,6 +616,7 @@ export default function ProductionPage() {
           {(
             [
               { key: 'ALL', label: 'Semua', activeCls: 'bg-[#14191F] text-white' },
+              { key: 'NEEDS_DESIGN', label: 'Belum Upload Desain', activeCls: 'bg-amber-700 text-white' },
               { key: 'INCOMPLETE', label: 'Info Belum Lengkap', activeCls: 'bg-amber-600 text-white' },
               { key: 'DESIGN_SENT', label: 'Desain Terkirim', activeCls: 'bg-blue-600 text-white' },
               { key: 'NEEDS_REVISION', label: 'Perlu Revisi', activeCls: 'bg-red-600 text-white' },
@@ -930,12 +965,12 @@ export default function ProductionPage() {
                               type="button"
                               onClick={() => setEditingOrder(order)}
                               className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
-                                col.key === 'QUEUE' && order.production?.designApprovalStatus !== 'APPROVED'
+                                (col.key === 'NEW_ORDER' || col.key === 'WAITING_APPROVAL') && order.production?.designApprovalStatus !== 'APPROVED'
                                   ? 'bg-[#EDF3F7] text-[#3E5161] hover:bg-[#5C7489] hover:text-white border border-[#C5D5E2]'
                                   : 'text-[#5C7489] hover:bg-[#FAF8F5]'
                               }`}
                             >
-                              {col.key === 'QUEUE' && order.production?.designApprovalStatus !== 'APPROVED'
+                              {(col.key === 'NEW_ORDER' || col.key === 'WAITING_APPROVAL') && order.production?.designApprovalStatus !== 'APPROVED'
                                 ? order.production?.designApprovalStatus === 'REVISION_REQUESTED'
                                   ? 'Upload Revisi'
                                   : 'Upload Desain'
