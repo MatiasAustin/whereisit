@@ -110,10 +110,11 @@ export async function POST(request: Request) {
 
     const matchedTx = txList.find((tx) => {
       if (String(tx.status || '').toLowerCase() !== 'paid') return false;
+      const txCredit = Math.round(Number(tx.credit || 0));
       if (targetInvoiceId && (tx.paymentLinkId === targetInvoiceId || tx.id === targetInvoiceId)) {
+        if (targetTotal > 0 && txCredit > 0 && txCredit + 1 < targetTotal) return false;
         return true;
       }
-      const txCredit = Math.round(Number(tx.credit || 0));
       if (Math.abs(txCredit - targetTotal) > 1) return false;
 
       const txEmail = String(tx.customer?.email || '').trim().toLowerCase();

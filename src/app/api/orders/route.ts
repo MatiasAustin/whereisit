@@ -22,6 +22,9 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+    }
     if (!body.customer || !body.items || !body.items.length) {
       return NextResponse.json({ success: false, error: 'Customer information and items are required' }, { status: 400 });
     }

@@ -9,6 +9,7 @@ import {
   createStravaOrder,
   getStravaOrderById,
   getStravaVariations,
+  getProducts,
   createOrder,
   deleteOrder,
   getOrderById,
@@ -133,10 +134,43 @@ export async function POST(request: Request) {
         );
       }
 
-      const computedSubtotal =
-        Number(subtotal) ||
-        items.reduce((acc: number, item: any) => acc + Number(item.price) * Number(item.quantity || 1), 0);
-      const rawShip = Number(rawShippingFee) || 0;
+      // Server-side price lookup: never trust client-submitted item.price or subtotal
+      const catalogProducts = await getProducts();
+      const verifiedItems: any[] = [];
+      for (const item of items) {
+        const prod = catalogProducts.find((p) => p.id === item.productId);
+        if (!prod) {
+          return NextResponse.json(
+            { success: false, error: `Produk tidak ditemukan: ${item.productId || 'unknown'}` },
+            { status: 400 }
+          );
+        }
+        const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+        verifiedItems.push({
+          ...item,
+          productName: prod.name,
+          price: Number(prod.price),
+          quantity: qty,
+        });
+      }
+
+      const computedSubtotal = verifiedItems.reduce(
+        (acc: number, item: any) => acc + item.price * item.quantity,
+        0
+      );
+
+      let rawShip = 16000;
+      if (rawShippingFee !== undefined && rawShippingFee !== null && rawShippingFee !== '') {
+        const parsedShip = Number(rawShippingFee);
+        if (!Number.isFinite(parsedShip) || parsedShip < 5000) {
+          return NextResponse.json(
+            { success: false, error: 'Ongkos kirim tidak valid (minimal Rp 5.000).' },
+            { status: 400 }
+          );
+        }
+        rawShip = parsedShip;
+      }
+
       const voucherRes = await applyServerVoucher(computedSubtotal, rawShip);
       const computedShipping = voucherRes.effectiveShipping;
       const productDiscount =
@@ -144,6 +178,12 @@ export async function POST(request: Request) {
       const total = Math.max(1000, computedSubtotal - productDiscount + computedShipping);
 
       let order = existingOrderId ? await getOrderById(existingOrderId) : undefined;
+      if (order && (order.paymentStatus === 'PAID' || order.paymentStatus === 'VERIFIED')) {
+        return NextResponse.json(
+          { success: false, error: 'Pesanan ini sudah dibayar.' },
+          { status: 400 }
+        );
+      }
       if (!order) {
         order = await createOrder({
           customer: {
@@ -155,7 +195,7 @@ export async function POST(request: Request) {
             postalCode: customer.postalCode?.trim() || '',
             notes: customer.notes?.trim() || '',
           },
-          items,
+          items: verifiedItems,
           subtotal: computedSubtotal,
           shippingFee: computedShipping,
           total,
@@ -168,12 +208,12 @@ export async function POST(request: Request) {
       }
 
       const redirectUrl = `${siteUrl}/payment-success?orderId=${encodeURIComponent(order.orderNumber)}`;
-      const lineItems = items.map((item: any) => ({
+      const lineItems = verifiedItems.map((item: any) => ({
         id: item.productId,
         name: item.productName || 'WhereIsIt 3D Object',
         description: `${item.productName}${item.selectedColor ? ` (${item.selectedColor})` : ''}`,
-        quantity: Number(item.quantity) || 1,
-        price: Number(item.price),
+        quantity: item.quantity,
+        price: item.price,
       }));
 
       if (computedShipping > 0) {
@@ -289,16 +329,29 @@ export async function POST(request: Request) {
 
     const validRegion: ClickyShippingRegion =
       shippingRegion === 'Luar Jabodetabek' ? 'Luar Jabodetabek' : 'Jabodetabek';
-    const shippingFee =
-      rawShippingFee !== undefined
-        ? Number(rawShippingFee)
-        : CLICKY_SHIPPING_RATES[validRegion] || 16000;
+    let shippingFee = CLICKY_SHIPPING_RATES[validRegion] || 16000;
+    if (rawShippingFee !== undefined && rawShippingFee !== null && rawShippingFee !== '') {
+      const parsedShip = Number(rawShippingFee);
+      if (!Number.isFinite(parsedShip) || parsedShip < 5000) {
+        return NextResponse.json(
+          { success: false, error: 'Ongkos kirim tidak valid (minimal Rp 5.000).' },
+          { status: 400 }
+        );
+      }
+      shippingFee = parsedShip;
+    }
 
     let orderId = existingOrderId;
     let existingOrder: StravaPreOrder | undefined;
 
     if (orderId) {
       existingOrder = await getStravaOrderById(orderId);
+      if (existingOrder && existingOrder.status !== 'Menunggu Pembayaran') {
+        return NextResponse.json(
+          { success: false, error: 'Pesanan ini sudah dibayar atau sedang diproses.' },
+          { status: 400 }
+        );
+      }
     }
 
     if (!existingOrder) {
