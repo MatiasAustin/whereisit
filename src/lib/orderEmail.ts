@@ -74,6 +74,36 @@ export interface EmailNotificationConfig {
   updatedAt: string;
 }
 
+async function sendBrevoAdminCopy(
+  cfg: EmailNotificationConfig,
+  adminEmails: string[],
+  subject: string,
+  html: string,
+  customerEmail: string
+): Promise<void> {
+  if (!adminEmails.length || cfg.provider !== 'brevo' || !cfg.apiKey) return;
+  try {
+    await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': cfg.apiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+        replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
+        to: adminEmails.map((email) => ({ email })),
+        subject: `[Salinan Admin → ${customerEmail}] ${subject}`,
+        htmlContent: html,
+        textContent: htmlToPlainText(html),
+      }),
+    });
+  } catch {
+    // Non-blocking admin copy
+  }
+}
+
 export async function getAdminCopyRecipients(
   cfg: EmailNotificationConfig,
   excludeEmail?: string,
@@ -327,7 +357,6 @@ export async function sendOrderConfirmationEmail(
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
-          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
           textContent: htmlToPlainText(html),
@@ -340,7 +369,8 @@ export async function sendOrderConfirmationEmail(
         return { success: false, error: errMsg };
       }
       const okJson = await res.json().catch(() => ({}));
-      const loggedTo = adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail;
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
+      const loggedTo = adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail;
       await recordEmailLog({ type: logType, to: loggedTo, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
     }
@@ -481,7 +511,6 @@ export async function sendOrderStatusUpdateEmail(
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
-          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
           textContent: htmlToPlainText(html),
@@ -493,7 +522,8 @@ export async function sendOrderStatusUpdateEmail(
         return { success: false, error: errMsg };
       }
       const okJson = await res.json().catch(() => ({}));
-      const loggedTo = adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail;
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
+      const loggedTo = adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail;
       await recordEmailLog({ type: 'STATUS_UPDATE', to: loggedTo, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
     }
@@ -832,7 +862,6 @@ export async function sendOrderEditRequestEmail(
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
-          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
           textContent: htmlToPlainText(html),
@@ -845,7 +874,8 @@ export async function sendOrderEditRequestEmail(
         return { success: false, error: errMsg };
       }
       const okJson = await res.json().catch(() => ({}));
-      const loggedTo = adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail;
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
+      const loggedTo = adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail;
       await recordEmailLog({ type: 'EDIT_REQUEST', to: loggedTo, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
     }
@@ -997,7 +1027,6 @@ export async function sendDesignPreviewEmail(
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
-          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
           textContent: htmlToPlainText(html),
@@ -1021,9 +1050,10 @@ export async function sendDesignPreviewEmail(
       try {
         messageId = JSON.parse(resText)?.messageId;
       } catch {}
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
       await recordEmailLog({
         type: 'DESIGN_APPROVAL',
-        to: adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail,
+        to: adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail,
         subject,
         orderNumber: payload.orderNumber,
         provider: 'brevo',
@@ -1377,7 +1407,6 @@ export async function sendFeatureUpdateEmail(
           sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
           to: [{ email: toEmail, name: payload.customerName || toEmail }],
-          ...(adminBcc.length > 0 ? { bcc: adminBcc.map((email) => ({ email })) } : {}),
           subject,
           htmlContent: html,
           textContent: htmlToPlainText(html),
@@ -1401,9 +1430,10 @@ export async function sendFeatureUpdateEmail(
       try {
         messageId = JSON.parse(resText)?.messageId;
       } catch {}
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
       await recordEmailLog({
         type: 'FEATURE_UPDATE',
-        to: adminBcc.length > 0 ? `${toEmail} (BCC: ${adminBcc.length} admin)` : toEmail,
+        to: adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail,
         subject,
         orderNumber: payload.orderNumber,
         provider: 'brevo',
