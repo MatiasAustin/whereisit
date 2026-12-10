@@ -229,6 +229,24 @@ export async function POST(request: Request) {
 
       const now = new Date().toISOString();
       const isRevisionUpdate = currentOrder.production?.designApprovalStatus === 'REVISION_REQUESTED';
+      const trimmedNote = String(designPreviewNote || '').trim();
+      const trimmedUrl = String(designPreviewUrl).trim();
+      const prevThread = Array.isArray(currentOrder.production?.designCommentThread)
+        ? currentOrder.production.designCommentThread
+        : [];
+      const commentId = `cmt-${Date.now()}-admin`;
+      const baseThread = [
+        ...prevThread,
+        {
+          id: commentId,
+          sender: 'ADMIN' as const,
+          author: 'Admin / Desainer',
+          message: trimmedNote || '(Mengirim preview desain tanpa catatan teks)',
+          imageUrl: trimmedUrl,
+          sentAt: now,
+          emailSent: false,
+        },
+      ];
 
       const result = await updateStravaOrderStatus(
         currentOrder.id,
@@ -236,10 +254,11 @@ export async function POST(request: Request) {
         {
           production: {
             ...(currentOrder.production || {}),
-            designPreviewUrl: String(designPreviewUrl).trim(),
-            designPreviewNote: String(designPreviewNote || '').trim(),
+            designPreviewUrl: trimmedUrl,
+            designPreviewNote: trimmedNote,
             designUploadedAt: now,
             designApprovalStatus: 'PENDING_APPROVAL',
+            designCommentThread: baseThread,
           },
         },
         true,
@@ -287,16 +306,20 @@ export async function POST(request: Request) {
           nextEmailSentAt = now;
           nextEmailSentTo = currentOrder.customer.email;
           nextEmailSentCount += 1;
+          const updatedThread = baseThread.map((c) =>
+            c.id === commentId ? { ...c, emailSent: true } : c
+          );
           await updateStravaOrderStatus(
             currentOrder.id,
             'Data Diterima — Menunggu Konfirmasi Desain',
             {
               production: {
                 ...(currentOrder.production || {}),
-                designPreviewUrl: String(designPreviewUrl).trim(),
-                designPreviewNote: String(designPreviewNote || '').trim(),
+                designPreviewUrl: trimmedUrl,
+                designPreviewNote: trimmedNote,
                 designUploadedAt: now,
                 designApprovalStatus: 'PENDING_APPROVAL',
+                designCommentThread: updatedThread,
                 designEmailSentAt: nextEmailSentAt,
                 designEmailSentTo: nextEmailSentTo,
                 designEmailSentCount: nextEmailSentCount,
@@ -308,6 +331,10 @@ export async function POST(request: Request) {
         }
       }
 
+      const finalThread = emailResult.success
+        ? baseThread.map((c) => (c.id === commentId ? { ...c, emailSent: true } : c))
+        : baseThread;
+
       return NextResponse.json({
         success: true,
         message: emailResult.success
@@ -318,6 +345,7 @@ export async function POST(request: Request) {
         designEmailSentAt: nextEmailSentAt || '',
         designEmailSentTo: nextEmailSentTo || '',
         designEmailSentCount: nextEmailSentCount,
+        designCommentThread: finalThread,
       });
     }
 

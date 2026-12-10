@@ -79,11 +79,13 @@ async function sendBrevoAdminCopy(
   adminEmails: string[],
   subject: string,
   html: string,
-  customerEmail: string
+  customerEmail: string,
+  orderNumber?: string
 ): Promise<void> {
   if (!adminEmails.length || cfg.provider !== 'brevo' || !cfg.apiKey) return;
+  const copySubject = `[Salinan Admin] ${subject} (${customerEmail})`;
   try {
-    await fetch('https://api.brevo.com/v3/smtp/email', {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
         'api-key': cfg.apiKey,
@@ -92,15 +94,45 @@ async function sendBrevoAdminCopy(
       },
       body: JSON.stringify({
         sender: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
-        replyTo: { name: cfg.fromName || 'WhereIsIt Studio', email: cfg.fromEmail },
         to: adminEmails.map((email) => ({ email })),
-        subject: `[Salinan Admin → ${customerEmail}] ${subject}`,
+        subject: copySubject,
         htmlContent: html,
         textContent: htmlToPlainText(html),
       }),
     });
-  } catch {
-    // Non-blocking admin copy
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      await recordEmailLog({
+        type: 'ADMIN_ALERT',
+        to: adminEmails.join(', '),
+        subject: copySubject,
+        orderNumber,
+        provider: 'brevo',
+        status: 'FAILED',
+        error: `AdminCopy Brevo ${res.status}: ${errText.slice(0, 140)}`,
+      });
+      return;
+    }
+    const okJson = await res.json().catch(() => ({}));
+    await recordEmailLog({
+      type: 'ADMIN_ALERT',
+      to: adminEmails.join(', '),
+      subject: copySubject,
+      orderNumber,
+      provider: 'brevo',
+      status: 'SENT',
+      messageId: okJson?.messageId,
+    });
+  } catch (err: any) {
+    await recordEmailLog({
+      type: 'ADMIN_ALERT',
+      to: adminEmails.join(', '),
+      subject: copySubject,
+      orderNumber,
+      provider: 'brevo',
+      status: 'FAILED',
+      error: err?.message || 'AdminCopy network error',
+    }).catch(() => {});
   }
 }
 
@@ -369,7 +401,7 @@ export async function sendOrderConfirmationEmail(
         return { success: false, error: errMsg };
       }
       const okJson = await res.json().catch(() => ({}));
-      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail, payload.orderNumber);
       const loggedTo = adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail;
       await recordEmailLog({ type: logType, to: loggedTo, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
@@ -522,7 +554,7 @@ export async function sendOrderStatusUpdateEmail(
         return { success: false, error: errMsg };
       }
       const okJson = await res.json().catch(() => ({}));
-      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail, payload.orderNumber);
       const loggedTo = adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail;
       await recordEmailLog({ type: 'STATUS_UPDATE', to: loggedTo, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
@@ -874,7 +906,7 @@ export async function sendOrderEditRequestEmail(
         return { success: false, error: errMsg };
       }
       const okJson = await res.json().catch(() => ({}));
-      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail, payload.orderNumber);
       const loggedTo = adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail;
       await recordEmailLog({ type: 'EDIT_REQUEST', to: loggedTo, subject, orderNumber: payload.orderNumber, provider: 'brevo', status: 'SENT', messageId: okJson?.messageId });
       return { success: true };
@@ -1050,7 +1082,7 @@ export async function sendDesignPreviewEmail(
       try {
         messageId = JSON.parse(resText)?.messageId;
       } catch {}
-      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail, payload.orderNumber);
       await recordEmailLog({
         type: 'DESIGN_APPROVAL',
         to: adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail,
@@ -1430,7 +1462,7 @@ export async function sendFeatureUpdateEmail(
       try {
         messageId = JSON.parse(resText)?.messageId;
       } catch {}
-      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail);
+      await sendBrevoAdminCopy(cfg, adminBcc, subject, html, toEmail, payload.orderNumber);
       await recordEmailLog({
         type: 'FEATURE_UPDATE',
         to: adminBcc.length > 0 ? `${toEmail} (Copy: ${adminBcc.length} admin)` : toEmail,

@@ -87,7 +87,10 @@ export function EditProductionCardModal({
   const [status, setStatus] = useState<StravaOrderStatus>(order.status);
   const [resiNumber, setResiNumber] = useState(order.production?.resiNumber || '');
   const [designPreviewUrl, setDesignPreviewUrl] = useState(order.production?.designPreviewUrl || '');
-  const [designPreviewNote, setDesignPreviewNote] = useState(order.production?.designPreviewNote || '');
+  const [designPreviewNote, setDesignPreviewNote] = useState('');
+  const [commentThread, setCommentThread] = useState(
+    order.production?.designCommentThread || []
+  );
   const [emailSentAt, setEmailSentAt] = useState(order.production?.designEmailSentAt || '');
   const [emailSentTo, setEmailSentTo] = useState(order.production?.designEmailSentTo || '');
   const [emailSentCount, setEmailSentCount] = useState(Number(order.production?.designEmailSentCount || 0));
@@ -186,6 +189,10 @@ export function EditProductionCardModal({
         setDesignBanner({ type: 'err', text: json.error || 'Gagal mengirim preview desain.' });
       } else {
         setStatus('Data Diterima — Menunggu Konfirmasi Desain');
+        if (Array.isArray(json.designCommentThread)) {
+          setCommentThread(json.designCommentThread);
+        }
+        setDesignPreviewNote('');
         if (json.emailSent) {
           setEmailSentAt(json.designEmailSentAt || new Date().toISOString());
           setEmailSentTo(json.designEmailSentTo || order.customer.email || '');
@@ -386,36 +393,111 @@ export function EditProductionCardModal({
               </div>
             )}
 
-            {revisionHistory.length > 0 && (
-              <div className="p-3 rounded-xl bg-white border border-[#ECE6DC] space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#3E5161]">
-                    <History className="w-3.5 h-3.5 text-[#5C7489]" />
-                    <span>Riwayat Revisi Desain ({revisionHistory.length}x)</span>
-                  </span>
+            {(() => {
+              const displayThread =
+                commentThread.length > 0
+                  ? commentThread
+                  : [
+                      ...(order.production?.designPreviewNote
+                        ? [
+                            {
+                              id: 'legacy-admin-note',
+                              sender: 'ADMIN' as const,
+                              author: 'Admin / Desainer',
+                              message: order.production.designPreviewNote,
+                              sentAt:
+                                order.production.designEmailSentAt ||
+                                order.production.designUploadedAt ||
+                                order.updatedAt ||
+                                new Date().toISOString(),
+                              emailSent: Boolean(order.production.designEmailSentAt),
+                            },
+                          ]
+                        : []),
+                      ...revisionHistory.map((rev, idx) => ({
+                        id: `legacy-rev-${idx}`,
+                        sender: 'CUSTOMER' as const,
+                        author: rev.by || order.customer.fullName || 'Customer',
+                        message: rev.note,
+                        sentAt: rev.requestedAt,
+                      })),
+                    ].sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime());
+
+              if (displayThread.length === 0) return null;
+              return (
+                <div className="p-3 rounded-2xl bg-white border border-[#ECE6DC] space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#3E5161]">
+                      <History className="w-3.5 h-3.5 text-[#5C7489]" />
+                      <span>Diskusi &amp; Riwayat Revisi ({displayThread.length})</span>
+                    </span>
+                  </div>
+                  <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                    {displayThread.map((item) => {
+                      const isAdmin = item.sender === 'ADMIN';
+                      const initial = (item.author || (isAdmin ? 'W' : 'C'))
+                        .trim()
+                        .charAt(0)
+                        .toUpperCase();
+                      return (
+                        <div key={item.id} className="flex items-start gap-2.5">
+                          <div
+                            className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5 ${
+                              isAdmin
+                                ? 'bg-[#14191F] text-white'
+                                : 'bg-amber-100 text-amber-800 border border-amber-300'
+                            }`}
+                          >
+                            {isAdmin ? 'W' : initial}
+                          </div>
+                          <div
+                            className={`flex-1 min-w-0 rounded-2xl px-3 py-2 text-[11px] border ${
+                              isAdmin
+                                ? 'bg-[#FAF8F5] border-[#ECE6DC]'
+                                : 'bg-amber-50/80 border-amber-200'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-0.5">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="font-bold text-[#14191F] truncate">
+                                  {item.author}
+                                </span>
+                                {isAdmin ? (
+                                  item.emailSent ? (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-bold">
+                                      ✓ Terkirim
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[9px] font-semibold">
+                                      Tersimpan
+                                    </span>
+                                  )
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-amber-200/80 text-amber-900 text-[9px] font-bold">
+                                    Revisi Customer
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono text-[10px] text-[#7A8B99] shrink-0">
+                                {new Date(item.sentAt).toLocaleString('id-ID', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            <p className="text-[#14191F] leading-relaxed whitespace-pre-wrap break-words">
+                              {item.message}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="space-y-1.5 pl-2.5 border-l-2 border-amber-300 max-h-36 overflow-y-auto">
-                  {revisionHistory.map((rev, idx) => (
-                    <div key={idx} className="text-[11px] bg-[#FAF8F5] p-2 rounded-lg">
-                      <div className="flex items-center justify-between gap-2 text-[10px] text-[#7A8B99]">
-                        <span className="font-bold text-amber-800">
-                          Revisi #{idx + 1} {rev.by ? `• ${rev.by}` : ''}
-                        </span>
-                        <span className="font-mono">
-                          {new Date(rev.requestedAt).toLocaleString('id-ID', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      </div>
-                      <p className="text-[#14191F] mt-0.5 leading-snug">{rev.note}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             <ImageUploadWithCompress
               value={designPreviewUrl}

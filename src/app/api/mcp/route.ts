@@ -913,6 +913,22 @@ export async function POST(request: Request) {
 
         const now = new Date().toISOString();
         const isRevisionUpdate = current.production?.designApprovalStatus === 'REVISION_REQUESTED';
+        const prevThreadMcp = Array.isArray(current.production?.designCommentThread)
+          ? current.production.designCommentThread
+          : [];
+        const mcpCommentId = `cmt-${Date.now()}-mcp`;
+        const baseThreadMcp = [
+          ...prevThreadMcp,
+          {
+            id: mcpCommentId,
+            sender: 'ADMIN' as const,
+            author: 'Admin / MCP',
+            message: designerNote || '(Mengirim preview desain tanpa catatan teks)',
+            imageUrl: previewUrl,
+            sentAt: now,
+            emailSent: false,
+          },
+        ];
 
         const updateRes = await updateStravaOrderStatus(
           current.id,
@@ -924,6 +940,7 @@ export async function POST(request: Request) {
               designPreviewNote: designerNote,
               designUploadedAt: now,
               designApprovalStatus: 'PENDING_APPROVAL',
+              designCommentThread: baseThreadMcp,
             },
           },
           true,
@@ -980,6 +997,9 @@ export async function POST(request: Request) {
                   designPreviewNote: designerNote,
                   designUploadedAt: now,
                   designApprovalStatus: 'PENDING_APPROVAL',
+                  designCommentThread: baseThreadMcp.map((c) =>
+                    c.id === mcpCommentId ? { ...c, emailSent: true } : c
+                  ),
                   designEmailSentAt: now,
                   designEmailSentTo: current.customer.email,
                   designEmailSentCount: Number(current.production?.designEmailSentCount || 0) + 1,

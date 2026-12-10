@@ -237,6 +237,9 @@ export async function PATCH(request: Request) {
       }
 
       const now = new Date().toISOString();
+      const prevThreadApprove = Array.isArray(targetStrava.production?.designCommentThread)
+        ? targetStrava.production.designCommentThread
+        : [];
       const result = await updateStravaOrderStatus(
         targetStrava.id,
         'Produksi',
@@ -247,6 +250,16 @@ export async function PATCH(request: Request) {
             designApprovedAt: now,
             confirmedAt: now,
             startedAt: now,
+            designCommentThread: [
+              ...prevThreadApprove,
+              {
+                id: `cmt-${Date.now()}-approve`,
+                sender: 'CUSTOMER',
+                author: customerDisplayName,
+                message: '✅ Desain disetujui oleh customer (lanjut produksi 3D).',
+                sentAt: now,
+              },
+            ],
           },
         },
         true
@@ -303,6 +316,19 @@ export async function PATCH(request: Request) {
         ...prevHistory,
         { note: revisionNote, requestedAt: now, by: customerDisplayName },
       ];
+      const prevThreadRev = Array.isArray(targetStrava.production?.designCommentThread)
+        ? targetStrava.production.designCommentThread
+        : [];
+      const nextThreadRev = [
+        ...prevThreadRev,
+        {
+          id: `cmt-${Date.now()}-rev`,
+          sender: 'CUSTOMER' as const,
+          author: customerDisplayName,
+          message: revisionNote,
+          sentAt: now,
+        },
+      ];
 
       const result = await updateStravaOrderStatus(
         targetStrava.id,
@@ -313,6 +339,7 @@ export async function PATCH(request: Request) {
             designApprovalStatus: 'REVISION_REQUESTED',
             designRevisionNote: revisionNote,
             designRevisionHistory: nextHistory,
+            designCommentThread: nextThreadRev,
           },
         },
         true,

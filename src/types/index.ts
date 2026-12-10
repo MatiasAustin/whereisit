@@ -501,6 +501,15 @@ export interface StravaPreOrder {
       requestedAt: string;
       by?: string;
     }[];
+    designCommentThread?: {
+      id: string;
+      sender: 'ADMIN' | 'CUSTOMER';
+      author: string;
+      message: string;
+      imageUrl?: string;
+      sentAt: string;
+      emailSent?: boolean;
+    }[];
     designEmailSentAt?: string;
     designEmailSentTo?: string;
     designEmailSentCount?: number;
