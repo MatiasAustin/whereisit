@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Upload, X, Sparkles, RefreshCw, Crop, ClipboardPaste } from 'lucide-react';
+import { Upload, X, Sparkles, RefreshCw, Crop, ClipboardPaste, ZoomIn, ExternalLink } from 'lucide-react';
 import { compressImage, CompressionOptions, CompressionResult } from '@/lib/imageCompression';
 import ImageCropModal, { CropRatioPreset } from '@/components/ui/ImageCropModal';
 
@@ -63,6 +63,16 @@ export default function ImageUploadWithCompress({
   const [cropSrc, setCropSrc] = useState('');
   const [pendingRawFile, setPendingRawFile] = useState<File | null>(null);
   const [pendingObjectUrl, setPendingObjectUrl] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewOpen]);
 
   useEffect(() => {
     return () => {
@@ -291,14 +301,22 @@ export default function ImageUploadWithCompress({
       {value ? (
         <div className="relative group rounded-2xl overflow-hidden border border-[#DDD5C7] bg-[#FAF8F5] p-2 flex flex-col items-center">
           <div
-            className={`relative w-full ${aspectClass} max-h-56 rounded-xl overflow-hidden bg-[#ECE6DC]/50 flex items-center justify-center`}
+            onClick={() => !compressing && setPreviewOpen(true)}
+            title="Klik untuk memperbesar preview gambar"
+            className={`relative group/img cursor-zoom-in w-full ${aspectClass} max-h-56 rounded-xl overflow-hidden bg-[#ECE6DC]/50 flex items-center justify-center`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={value}
               alt="Uploaded Preview"
-              className="w-full h-full object-contain"
+              className="w-full h-full object-contain transition-transform duration-200 group-hover/img:scale-[1.01]"
             />
+            {!compressing && (
+              <div className="pointer-events-none absolute bottom-2 right-2 px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-semibold flex items-center gap-1 opacity-85 group-hover/img:opacity-100 transition-opacity shadow-xs">
+                <ZoomIn className="w-3.5 h-3.5" />
+                <span>Perbesar</span>
+              </div>
+            )}
             {compressing && (
               <div className="absolute inset-0 bg-white/80 backdrop-blur-xs flex flex-col items-center justify-center gap-2">
                 <RefreshCw className="w-5 h-5 text-[#5C7489] animate-spin" />
@@ -423,6 +441,54 @@ export default function ImageUploadWithCompress({
         <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
           {pasteNotice}
         </p>
+      )}
+
+      {/* Fullscreen Lightbox Preview Modal */}
+      {previewOpen && value && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-xs flex flex-col items-center justify-center p-4"
+          onClick={() => setPreviewOpen(false)}
+        >
+          <div
+            className="w-full max-w-5xl flex items-center justify-between gap-3 mb-3 text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="text-xs sm:text-sm font-semibold text-white/90">
+              Preview Gambar
+            </span>
+            <div className="flex items-center gap-2">
+              <a
+                href={value}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Buka Tab Baru</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(false)}
+                className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+                aria-label="Tutup preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="relative max-w-[92vw] max-h-[84vh] flex items-center justify-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={value}
+              alt="Preview Penuh"
+              className="max-w-full max-h-[84vh] object-contain rounded-2xl shadow-2xl bg-[#14191F]"
+            />
+          </div>
+        </div>
       )}
 
       {/* Interactive Crop & Reposition Modal */}
