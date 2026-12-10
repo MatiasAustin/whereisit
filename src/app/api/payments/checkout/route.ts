@@ -208,13 +208,20 @@ export async function POST(request: Request) {
       }
 
       const redirectUrl = `${siteUrl}/payment-success?orderId=${encodeURIComponent(order.orderNumber)}`;
-      const lineItems = verifiedItems.map((item: any) => ({
-        id: item.productId,
-        name: item.productName || 'WhereIsIt 3D Object',
-        description: `${item.productName}${item.selectedColor ? ` (${item.selectedColor})` : ''}`,
-        quantity: item.quantity,
-        price: item.price,
-      }));
+      const lineItems = verifiedItems.map((item: any, idx: number) => {
+        let itemRate = item.price;
+        if (idx === 0 && productDiscount > 0) {
+          const totalItemVal = item.price * item.quantity;
+          itemRate = Math.max(1000, Math.round((totalItemVal - productDiscount) / item.quantity));
+        }
+        return {
+          id: item.productId,
+          name: item.productName || 'WhereIsIt 3D Object',
+          description: `${item.productName}${item.selectedColor ? ` (${item.selectedColor})` : ''}${idx === 0 && productDiscount > 0 ? ` (Diskon Voucher ${voucherRes.appliedCode})` : ''}`,
+          quantity: item.quantity,
+          price: itemRate,
+        };
+      });
 
       if (computedShipping > 0) {
         lineItems.push({
@@ -523,13 +530,14 @@ export async function POST(request: Request) {
       phone: newOrder.customer.phone,
     });
 
+    const discountedUnitPrice = Math.max(1000, variation.price - stravaProductDiscount);
     const checkoutItems = [
       {
         id: variation.id,
         name: `${STRAVA_PRODUCT_CONFIG.shortName || STRAVA_PRODUCT_CONFIG.name} - ${variation.name}`,
-        description: `${STRAVA_PRODUCT_CONFIG.shortName || STRAVA_PRODUCT_CONFIG.name} (${variation.name})`,
+        description: `${STRAVA_PRODUCT_CONFIG.shortName || STRAVA_PRODUCT_CONFIG.name} (${variation.name})${stravaProductDiscount > 0 ? ` — Diskon ${stravaVoucher.appliedCode}` : ''}`,
         quantity: 1,
-        price: variation.price,
+        price: discountedUnitPrice,
       },
     ];
 
