@@ -75,7 +75,12 @@ export async function POST(request: Request) {
     const action = String(body.action || 'save_config');
 
     if (action === 'save_config') {
-      const provider: EmailProvider = body.provider === 'resend' ? 'resend' : 'brevo';
+      const provider: EmailProvider =
+        body.provider === 'resend'
+          ? 'resend'
+          : body.provider === 'gmail'
+          ? 'gmail'
+          : 'brevo';
       const saved = await saveEmailNotificationConfig({
         enabled: Boolean(body.enabled),
         provider,

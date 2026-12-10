@@ -1,8 +1,9 @@
 import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
 import { getAdminTeamConfig } from '@/lib/adminTeam';
 import crypto from 'crypto';
+import nodemailer from 'nodemailer';
 
-export type EmailProvider = 'brevo' | 'resend';
+export type EmailProvider = 'brevo' | 'resend' | 'gmail';
 
 export interface EmailLogEntry {
   id: string;
@@ -72,6 +73,112 @@ export interface EmailNotificationConfig {
   ccAdminOnAllEmails?: boolean;
   adminCcEmail?: string;
   updatedAt: string;
+}
+
+async function sendViaGmailSmtp(
+  cfg: EmailNotificationConfig,
+  params: {
+    to: string | string[];
+    subject: string;
+    html: string;
+    logType: EmailLogEntry['type'];
+    orderNumber?: string;
+    adminCopyEmails?: string[];
+  }
+): Promise<{ success: boolean; error?: string; messageId?: string }> {
+  const pass = String(cfg.apiKey || '').replace(/\s+/g, '');
+  const user = String(cfg.fromEmail || '').trim();
+  const toStr = Array.isArray(params.to) ? params.to.join(', ') : params.to;
+
+  if (!user || !pass) {
+    const errMsg = 'Email Gmail pengirim atau App Password belum diisi.';
+    await recordEmailLog({
+      type: params.logType,
+      to: toStr,
+      subject: params.subject,
+      orderNumber: params.orderNumber,
+      provider: 'gmail',
+      status: 'FAILED',
+      error: errMsg,
+    });
+    return { success: false, error: errMsg };
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user, pass },
+    });
+
+    const from = `${cfg.fromName || 'WhereIsIt Studio'} <${user}>`;
+    const info = await transporter.sendMail({
+      from,
+      to: toStr,
+      subject: params.subject,
+      html: params.html,
+      text: htmlToPlainText(params.html),
+    });
+
+    const adminCopy = params.adminCopyEmails?.filter(Boolean) || [];
+    if (adminCopy.length > 0 && !Array.isArray(params.to)) {
+      const copySubject = `[Salinan Admin] ${params.subject} (${params.to})`;
+      try {
+        const copyInfo = await transporter.sendMail({
+          from,
+          to: adminCopy.join(', '),
+          subject: copySubject,
+          html: params.html,
+          text: htmlToPlainText(params.html),
+        });
+        await recordEmailLog({
+          type: 'ADMIN_ALERT',
+          to: adminCopy.join(', '),
+          subject: copySubject,
+          orderNumber: params.orderNumber,
+          provider: 'gmail',
+          status: 'SENT',
+          messageId: copyInfo?.messageId,
+        });
+      } catch (copyErr: any) {
+        await recordEmailLog({
+          type: 'ADMIN_ALERT',
+          to: adminCopy.join(', '),
+          subject: copySubject,
+          orderNumber: params.orderNumber,
+          provider: 'gmail',
+          status: 'FAILED',
+          error: copyErr?.message || 'Gmail AdminCopy error',
+        });
+      }
+    }
+
+    const loggedTo =
+      adminCopy.length > 0 && !Array.isArray(params.to)
+        ? `${toStr} (Copy: ${adminCopy.length} admin)`
+        : toStr;
+    await recordEmailLog({
+      type: params.logType,
+      to: loggedTo,
+      subject: params.subject,
+      orderNumber: params.orderNumber,
+      provider: 'gmail',
+      status: 'SENT',
+      messageId: info?.messageId,
+    });
+    return { success: true, messageId: info?.messageId };
+  } catch (err: any) {
+    const errMsg = err?.message || 'Gmail SMTP error';
+    await recordEmailLog({
+      type: params.logType,
+      to: toStr,
+      subject: params.subject,
+      orderNumber: params.orderNumber,
+      provider: 'gmail',
+      status: 'FAILED',
+      error: errMsg,
+    });
+    return { success: false, error: errMsg };
+  }
 }
 
 async function sendBrevoAdminCopy(
@@ -377,6 +484,17 @@ export async function sendOrderConfirmationEmail(
   );
 
   try {
+    if (cfg.provider === 'gmail') {
+      return sendViaGmailSmtp(cfg, {
+        to: toEmail,
+        subject,
+        html,
+        logType,
+        orderNumber: payload.orderNumber,
+        adminCopyEmails: adminBcc,
+      });
+    }
+
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -531,6 +649,17 @@ export async function sendOrderStatusUpdateEmail(
   );
 
   try {
+    if (cfg.provider === 'gmail') {
+      return sendViaGmailSmtp(cfg, {
+        to: toEmail,
+        subject,
+        html,
+        logType: 'STATUS_UPDATE',
+        orderNumber: payload.orderNumber,
+        adminCopyEmails: adminBcc,
+      });
+    }
+
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -710,6 +839,17 @@ export async function sendNewOrderAdminAlertEmail(
       </div>
     </div>`;
 
+    if (cfg.provider === 'gmail') {
+      const gRes = await sendViaGmailSmtp(cfg, {
+        to: recipients,
+        subject,
+        html,
+        logType: 'ADMIN_ALERT',
+        orderNumber: payload.orderNumber,
+      });
+      return { success: gRes.success, sentTo: gRes.success ? recipients : [], error: gRes.error };
+    }
+
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -882,6 +1022,17 @@ export async function sendOrderEditRequestEmail(
   );
 
   try {
+    if (cfg.provider === 'gmail') {
+      return sendViaGmailSmtp(cfg, {
+        to: toEmail,
+        subject,
+        html,
+        logType: 'EDIT_REQUEST',
+        orderNumber: payload.orderNumber,
+        adminCopyEmails: adminBcc,
+      });
+    }
+
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -1047,6 +1198,17 @@ export async function sendDesignPreviewEmail(
   );
 
   try {
+    if (cfg.provider === 'gmail') {
+      return sendViaGmailSmtp(cfg, {
+        to: toEmail,
+        subject,
+        html,
+        logType: 'DESIGN_APPROVAL',
+        orderNumber: payload.orderNumber,
+        adminCopyEmails: adminBcc,
+      });
+    }
+
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -1239,6 +1401,17 @@ export async function sendDesignFeedbackAdminAlertEmail(
       </div>
     </div>`;
 
+    if (cfg.provider === 'gmail') {
+      const gRes = await sendViaGmailSmtp(cfg, {
+        to: recipients,
+        subject,
+        html,
+        logType: 'ADMIN_ALERT',
+        orderNumber: payload.orderNumber,
+      });
+      return { success: gRes.success, sentTo: gRes.success ? recipients : [], error: gRes.error };
+    }
+
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -1427,6 +1600,17 @@ export async function sendFeatureUpdateEmail(
   );
 
   try {
+    if (cfg.provider === 'gmail') {
+      return sendViaGmailSmtp(cfg, {
+        to: toEmail,
+        subject,
+        html,
+        logType: 'FEATURE_UPDATE',
+        orderNumber: payload.orderNumber,
+        adminCopyEmails: adminBcc,
+      });
+    }
+
     if (cfg.provider === 'brevo') {
       const res = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',

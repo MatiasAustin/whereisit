@@ -109,7 +109,7 @@ export default function EmailPage() {
 
   // Order Notification Email Settings
   const [enabled, setEnabled] = useState(true);
-  const [provider, setProvider] = useState<'brevo' | 'resend'>('brevo');
+  const [provider, setProvider] = useState<'brevo' | 'resend' | 'gmail'>('brevo');
   const [apiKey, setApiKey] = useState('');
   const [hasApiKey, setHasApiKey] = useState(false);
   const [apiKeyPreview, setApiKeyPreview] = useState('');
@@ -156,7 +156,13 @@ export default function EmailPage() {
       const json = await res.json();
       if (json.success && json.data) {
         setEnabled(Boolean(json.data.enabled));
-        setProvider(json.data.provider === 'resend' ? 'resend' : 'brevo');
+        setProvider(
+          json.data.provider === 'resend'
+            ? 'resend'
+            : json.data.provider === 'gmail'
+            ? 'gmail'
+            : 'brevo'
+        );
         setHasApiKey(Boolean(json.data.hasApiKey));
         setApiKeyPreview(json.data.apiKeyPreview || '');
         setFromName(json.data.fromName || 'WhereIsIt Studio');
@@ -421,9 +427,10 @@ export default function EmailPage() {
               <label className="block font-semibold text-[#556473] mb-1">Provider Email</label>
               <select
                 value={provider}
-                onChange={(e) => setProvider(e.target.value as 'brevo' | 'resend')}
+                onChange={(e) => setProvider(e.target.value as 'brevo' | 'resend' | 'gmail')}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] font-semibold"
               >
+                <option value="gmail">Gmail SMTP (Gratis ~500/hari — App Password)</option>
                 <option value="brevo">Brevo (Gratis 300/hari — bisa pakai Gmail)</option>
                 <option value="resend">Resend (Gratis 3.000/bulan — domain custom)</option>
               </select>
@@ -452,14 +459,21 @@ export default function EmailPage() {
 
             <div>
               <label className="block font-semibold text-[#556473] mb-1">
-                API Key {hasApiKey ? `(${apiKeyPreview})` : ''}
+                {provider === 'gmail' ? 'Gmail App Password (16 huruf)' : 'API Key'}{' '}
+                {hasApiKey ? `(${apiKeyPreview})` : ''}
               </label>
               <div className="relative">
                 <input
                   type={showKey ? 'text' : 'password'}
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={hasApiKey ? 'Kosongkan jika tidak ganti key' : 'Tempel API Key Brevo / Resend'}
+                  placeholder={
+                    hasApiKey
+                      ? 'Kosongkan jika tidak ganti'
+                      : provider === 'gmail'
+                      ? 'Tempel 16-digit App Password Google'
+                      : 'Tempel API Key Brevo / Resend'
+                  }
                   className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-[#FAF8F5] border border-[#DDD5C7] font-mono"
                 />
                 <button
@@ -470,6 +484,21 @@ export default function EmailPage() {
                   {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {provider === 'gmail' && (
+                <p className="text-[11px] text-[#5C7489] mt-1.5 leading-relaxed">
+                  Cara buat App Password: aktifkan 2-Step Verification di akun Google{' '}
+                  <strong>{fromEmail || 'whereisit26@gmail.com'}</strong>, lalu buka{' '}
+                  <a
+                    href="https://myaccount.google.com/apppasswords"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline font-bold"
+                  >
+                    myaccount.google.com/apppasswords
+                  </a>{' '}
+                  → buat app bernama <em>WhereIsIt</em> → tempel 16 huruf sandi di atas.
+                </p>
+              )}
             </div>
           </div>
 
