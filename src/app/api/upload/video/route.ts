@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 import { getResolvedSupabaseServerClient } from '@/lib/supabaseServer';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,9 @@ const VIDEO_BUCKET = 'studio-videos';
  */
 export async function POST(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+    }
     const body = await request.json().catch(() => ({}));
     const rawName = String(body.filename || 'video.mp4');
     const contentType = String(body.contentType || 'video/mp4').toLowerCase();

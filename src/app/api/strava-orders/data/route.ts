@@ -35,10 +35,13 @@ export async function POST(request: Request) {
     }
 
     // 2. Verify buyer authorization via WhatsApp / phone match
-    if (phone) {
-      const orderPhoneNorm = normalizePhone(order.customer.phone);
-      const inputPhoneNorm = normalizePhone(phone);
-      if (orderPhoneNorm && inputPhoneNorm && !orderPhoneNorm.includes(inputPhoneNorm) && !inputPhoneNorm.includes(orderPhoneNorm)) {
+    const orderPhoneNorm = normalizePhone(order.customer.phone || '');
+    const inputPhoneNorm = normalizePhone(String(phone || ''));
+    if (orderPhoneNorm) {
+      if (
+        !inputPhoneNorm ||
+        (!orderPhoneNorm.includes(inputPhoneNorm) && !inputPhoneNorm.includes(orderPhoneNorm))
+      ) {
         return NextResponse.json({
           success: false,
           error: 'Nomor WhatsApp tidak sesuai dengan data pemesanan Order ID ini.',

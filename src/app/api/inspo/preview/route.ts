@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthenticated } from '@/lib/adminAuth';
 
 function extractMeta(html: string, property: string): string | undefined {
   // Try property="..." and name="..."
@@ -30,6 +31,9 @@ function decodeHtmlEntities(str: string): string {
 
 export async function POST(request: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ success: false, error: 'Unauthorized: Admin session required' }, { status: 401 });
+    }
     const body = await request.json();
     const rawUrl = body.url?.trim();
 
@@ -45,6 +49,15 @@ export async function POST(request: Request) {
     }
 
     const host = parsedUrl.hostname.toLowerCase();
+    if (
+      !['http:', 'https:'].includes(parsedUrl.protocol) ||
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0|\[::1\])/.test(host)
+    ) {
+      return NextResponse.json({ success: false, error: 'URL tujuan tidak diizinkan' }, { status: 400 });
+    }
     let platform: string = 'web';
     let title: string | undefined;
     let description: string | undefined;
