@@ -131,19 +131,8 @@ export async function ensureCustomerAccountFromOrder(input: {
     const cleanPhone = String(input.phone || '').trim();
 
     if (existingIdx >= 0) {
-      const existing = accounts[existingIdx];
-      // Enrich phone or name if missing
-      if ((!existing.phone && cleanPhone) || (!existing.name && cleanName)) {
-        const updated: CustomerAccount = {
-          ...existing,
-          name: existing.name || cleanName,
-          phone: existing.phone || cleanPhone,
-        };
-        const next = accounts.map((a, i) => (i === existingIdx ? updated : a));
-        await saveCustomerAccounts(next);
-        return updated;
-      }
-      return existing;
+      // Do not mutate an existing verified/registered profile from an unauthenticated checkout form
+      return accounts[existingIdx];
     }
 
     const created: CustomerAccount = {
